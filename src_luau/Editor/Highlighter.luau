@@ -4,7 +4,15 @@ for k in ('and break do else elseif end false for function if in local nil not o
 local builtin={}
 for k in ('game workspace script Enum Instance Vector2 Vector3 CFrame Color3 UDim UDim2 math string table task os pairs ipairs print warn error assert require typeof type pcall xpcall tonumber tostring'):gmatch('%S+') do builtin[k]=true end
 local colors={comment='#8B8B8B',string='#ADF195',keyword='#F86D7C',number='#FFC600',builtin='#84D6F7',member='#61A1F1'}
-function H.escape(s) return (s:gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;')) end
+local escapes={['&']='&amp;',['<']='&lt;',['>']='&gt;'}
+function H.escape(s)
+    if not s:find('[&<>]') then return s end
+    return (s:gsub('[&<>]',escapes))
+end
+function H.displayText(s)
+    -- Display only; never modify original source or rename input.
+    return (s:gsub('[%z\1-\8\11-\31\127]',''):gsub('\t','    '))
+end
 function H.lines(source)
     local ok,t=pcall(Modules.Lexer.scan,source)
     local lines,rawLengths={},{}
@@ -15,9 +23,10 @@ function H.lines(source)
         while true do
             local stop=text:find('\n',start,true)
             local part=stop and text:sub(start,stop-1) or text:sub(start)
-            part=part:gsub('\t','    '):gsub('\r','')
+            part=H.displayText(part)
             local room=math.max(0,1000-n)
             local visible=part:sub(1,room)
+            if #visible<#part and utf8.len(part)~=nil then while #visible>0 and utf8.len(visible)==nil do visible=visible:sub(1,-2) end end
             if #visible>0 then
                 local escaped=H.escape(visible)
                 pieces[#pieces+1]=color and ('<font color="'..color..'">'..escaped..'</font>') or escaped

@@ -1,0 +1,15 @@
+local M=require('../dist/MiniDex')
+local n=0
+local function check(ok,msg) assert(ok,msg);n+=1 end
+local H=M.EditHistory;local h=H.new('aaaa',5,9)
+H.commit(h,'bbb');H.commit(h,'cc');H.commit(h,'ddddd')
+check(H.usage(h)==9,'combined initial bytes');check(H.undo(h)=='cc','undo');local bytes,count=H.usage(h);check(bytes<=9 and count<=5,'combined budget undo');check(H.redo(h)=='ddddd','redo');check(H.usage(h)<=9,'combined budget redo')
+local zero=H.new('old',3,0);H.commit(zero,'new');check(H.undo(zero)==nil,'zero history');check(H.new('x',0/0,math.huge).limit==24,'invalid limit')
+local r=M.FindIndex.build('alpha\néx alpha\nalpha','alpha');check(r.matches[1].column==1,'initial column');check(r.matches[2].column==5,'UTF8 byte column');check(r.matches[3].line==3 and r.matches[3].column==1,'new line');check(M.FindIndex.build('a\r\nb','b').matches[1].column==1,'CRLF')
+local run={IsStudio=function() return true end,IsRunning=function() return false end};local obj={Parent=true,Name='Old',attrs={x=2}};function obj:GetAttribute(k) return self.attrs[k] end;function obj:SetAttribute(k,v) self.attrs[k]=v end
+local P=M.PropertyTransaction;local rec={name='Name',value='Old',writable=true}
+check(P.apply(run,obj,rec,'New') and obj.Name=='New','property write');check(not P.apply(run,obj,rec,'Stale') and obj.Name=='New','stale edit');check(not P.apply(run,obj,{name='Parent',writable=true,value=true},false),'parent forbidden');check(not P.apply(run,obj,{name='Name',value='New'},'No'),'read-only');check(P.apply(run,obj,{name='x',value=2,writable=true,attribute=true},3) and obj.attrs.x==3,'attribute write');check(not P.apply(run,obj,{name='x',value=2,writable=true,attribute=true},4),'stale attribute');check(not P.apply({IsStudio=function() return false end},obj,rec,'No'),'nonstudio');check(not P.apply({IsStudio=function() return true end,IsRunning=function() return true end},obj,rec,'No'),'playtest')
+local a={before='a',event='go',after='b'};local b={before='a',event='go',after='c'};local u={before='b',event='back',after='a'}
+local S=M.TraceSessions;local train={id='train',partition='training',rows={a,a}};local validation={id='val',partition='validation',rows={a,b,u}}
+local model,report,meta=S.evaluate({train,validation},2);check(model.accepted==1,'training only');check(report.correct==1 and report.incorrect==1 and report.unknown==1,'validation counts');check(report.coverage==2/3 and report.accuracy==.5,'coverage vs accuracy');check(meta.trainingSessions==1 and meta.validationSessions==1,'session counts');check(not pcall(S.evaluate,{train,train,validation},2),'duplicate IDs');check(not pcall(S.evaluate,{train},2),'no validation');check(not pcall(S.evaluate,{validation},2),'no training');check(not pcall(S.evaluate,{train,{id='empty',partition='validation',rows={}}},2),'empty');check(not pcall(S.evaluate,{train,{id='bad',partition='other',rows={a}}},2),'invalid partition');check(not pcall(S.evaluate,{train,{id='bad',partition='validation',rows={false}}},2),'invalid observation')
+print('PASS '..n..' V18 checks')

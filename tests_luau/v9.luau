@@ -14,5 +14,5 @@ p=C.plan(384,853,'Explorer',false,false,false);check(p.mode=='single','portrait'
 p=C.plan(853,384,'Explorer',true,true,true);check(p.mode=='single','maximize')
 p=C.plan(853,384,'Explorer',false,false,false,99999);check(p.right<=853*.62,'bounded divider')
 p=C.plan(0,0,'Explorer',false,false,false);check(p.area>=1,'initial zero viewport')
-check(M.Config.Version=='9.0.0','release version')
+check(tonumber(M.Config.Version:match('^%d+'))>=9,'release version')
 print('PASS '..n..' V9 checks')

@@ -15,7 +15,7 @@ check(count==648 and props==2381,'schema inventory')
 check(M.IconAtlas.indices.LocalScript==144 and M.IconAtlas.indices.ModuleScript==155,'script atlas coords')
 local a,b=M.VirtualList.window(10000,3000,300,30);check(a==99 and b==112,'bounded row range')
 a,b=M.VirtualList.window(0,0,300,30);check(a==1 and b==0,'empty viewport')
-a,b=M.VirtualList.window(5,1000,300,30);check(a==5 and b==5,'out of range viewport')
+a,b=M.VirtualList.window(5,1000,300,30);check(a==1 and b==5,'out of range viewport clamps to valid scroll')
 local r={name='Controller',class='ModuleScript',path='Root.Modules.Controller'}
 check(M.Query.matches(r,'class:modulescript name:control'),'compound query')
 check(not M.Query.matches(r,'class:localscript'),'class query')

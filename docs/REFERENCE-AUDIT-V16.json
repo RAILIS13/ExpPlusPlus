@@ -1,0 +1,1159 @@
+{
+  "method": "All Lua/Luau lines scanned for lexical markers, not an exhaustive semantic review. Counts overlap. No source executed.",
+  "archives": [
+    {
+      "archive": "Atlas-Explorer-main.zip",
+      "sha256": "144ff9a8a97724fd127e6ad347a0bff6ab389227933f36136336327527f18e20",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "Atlas-Explorer-main/API/APIReferences.lua",
+          "bytes": 3412,
+          "lines": 106,
+          "sha256": "5352c4e2e1a91e0d984dee707e3b3cb1f9dee298bedb2d75d3246916208e181f",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/API/APIService.lua",
+          "bytes": 15429,
+          "lines": 406,
+          "sha256": "db9b629a1f33c3c084006b4dd4dfc3a82d35c9823552cdb04cb471dd61a627fd",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 1,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/API/RobloxAPI.lua",
+          "bytes": 6717423,
+          "lines": 188548,
+          "sha256": "1523c1296910cd3407e80337fc610b1d9d92e89db391f73a113ec5dc1204035a",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 117,
+            "ui_rendering": 20,
+            "lifecycle": 8,
+            "editor": 36
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/MainHandler.lua",
+          "bytes": 9805,
+          "lines": 324,
+          "sha256": "3c10e322391969a3b5ee5ada5a6f197a0cbd788148dd02dde78634d28cf391a4",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 26,
+            "ui_rendering": 7,
+            "lifecycle": 1,
+            "editor": 2
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasClipboard.lua",
+          "bytes": 1584,
+          "lines": 63,
+          "sha256": "060201951a2792a41f95707d931fe46de01ef8c09b057e17d16a6c5085052b07",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasContextMenu.lua",
+          "bytes": 4236,
+          "lines": 139,
+          "sha256": "a9e60bd433318a85d2c74bd7fce68bcc84feb848d61fa2e7d6e5ee579b669937",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 3,
+            "lifecycle": 3,
+            "editor": 2
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasCore.lua",
+          "bytes": 5180,
+          "lines": 185,
+          "sha256": "157f447ba853a8cd7b053b3fed3b667f5a450e07a8fa1d1266c6d36635408950",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 2,
+            "ui_rendering": 0,
+            "lifecycle": 2,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasDrag.lua",
+          "bytes": 8034,
+          "lines": 291,
+          "sha256": "af05a754d8c87ccbce7f7edc7cae38d30aae484c7af0b623e893a493b2e03abe",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 3,
+            "ui_rendering": 3,
+            "lifecycle": 2,
+            "editor": 5
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasIcons.lua",
+          "bytes": 32236,
+          "lines": 1113,
+          "sha256": "4ba161b9f63821adac73347667c221b989af2daeb70ed5928a13d1f403765ed2",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 2,
+            "ui_rendering": 3,
+            "lifecycle": 0,
+            "editor": 1
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasId.lua",
+          "bytes": 983,
+          "lines": 47,
+          "sha256": "402d7680c62bc3a1b279335fb488620134ee17956412c61f1cc122544dae643d",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 2,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasObjectBrowser.lua",
+          "bytes": 9086,
+          "lines": 297,
+          "sha256": "c6bf278af63050b258ce623a85189497223b0b8e1215635c2b431097affd6440",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 10,
+            "ui_rendering": 11,
+            "lifecycle": 7,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasProperties.lua",
+          "bytes": 19812,
+          "lines": 576,
+          "sha256": "b522486d7fa544f5e912634b909c4e81c48bd7806d4b7acc04474ef36f908be0",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 11,
+            "ui_rendering": 6,
+            "lifecycle": 2,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Atlas-Explorer-main/Modules/AtlasTree.lua",
+          "bytes": 17901,
+          "lines": 647,
+          "sha256": "474a545551d18e4e3f3f5bf1f0bb87d031a6577da04e0a821b8e625f93261d4e",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 29,
+            "ui_rendering": 10,
+            "lifecycle": 2,
+            "editor": 0
+          }
+        }
+      ],
+      "license_paths": [
+        "Atlas-Explorer-main/LICENSE"
+      ]
+    },
+    {
+      "archive": "DeX-Explorer-main.zip",
+      "sha256": "5fa0ebfe82a9899bb790a5fc1cc3e9195843f9936241477427dd1c7e1d9512eb",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "DeX-Explorer-main/header.lua",
+          "bytes": 785,
+          "lines": 47,
+          "sha256": "6f6fcd19eef47767bd48acfc5a05b9512b3d64caac7414f03e2f787e61374576",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/main.lua",
+          "bytes": 53831,
+          "lines": 1533,
+          "sha256": "54c1de393c00d313f8db1048ad17d6271104f3847c73f11ab7d49a65dedb3bfe",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 6,
+            "ui_rendering": 9,
+            "lifecycle": 4,
+            "editor": 6
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/modules/Console.lua",
+          "bytes": 27776,
+          "lines": 793,
+          "sha256": "508accebd437ba9de13978d89ecd810468502334a548f4f8ac51392be9c764d9",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 2,
+            "ui_rendering": 36,
+            "lifecycle": 3,
+            "editor": 47
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/modules/Explorer.lua",
+          "bytes": 80812,
+          "lines": 2605,
+          "sha256": "ebccfebaa5a3e48124fd52db61ab3b7f02f695348dad01a69714013624818e38",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 213,
+            "ui_rendering": 8,
+            "lifecycle": 23,
+            "editor": 2
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/modules/Lib.lua",
+          "bytes": 263151,
+          "lines": 7280,
+          "sha256": "4712c2395317e666c23d33a0397e2b91dd5bb0c046cbe640eede42203d82e9f1",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 72,
+            "ui_rendering": 126,
+            "lifecycle": 54,
+            "editor": 127
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/modules/ModelViewer.lua",
+          "bytes": 11424,
+          "lines": 405,
+          "sha256": "7d0a625b39fac5149d3daf502e78658904add19b8b75b53e64afb0adbddf1d0e",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 1,
+            "lifecycle": 2,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/modules/Properties.lua",
+          "bytes": 72647,
+          "lines": 1913,
+          "sha256": "9b62db040b637e91158314b8ec26f876449a793acfe3ab7bdaad97a64c8e4279",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 34,
+            "ui_rendering": 15,
+            "lifecycle": 4,
+            "editor": 1
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/modules/SaveInstance.lua",
+          "bytes": 9607,
+          "lines": 300,
+          "sha256": "9ca66111d4e515fd92119a12c1e00dca53c2484597f56a38157b78208e3a9447",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 12,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DeX-Explorer-main/modules/ScriptViewer.lua",
+          "bytes": 9989,
+          "lines": 301,
+          "sha256": "9837740729f012d5ede61f9531808c404185f09b389b5a6d2a8f5f31d0a7b48f",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        }
+      ],
+      "license_paths": [
+        "DeX-Explorer-main/LICENSE"
+      ]
+    },
+    {
+      "archive": "DeaDEX-main.zip",
+      "sha256": "31c9f2e49a1c8f562218052b18a19cabd03f5ebc5ae1fdc0f9fb7c92a38bbb10",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "DeaDEX-main/DeaDEX.lua",
+          "bytes": 706932,
+          "lines": 24374,
+          "sha256": "5d0f1bb9788a242f4b9f98a66c6bc0347c915fa8e23f2fd7c44a5c8bb7b2eefd",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 337,
+            "ui_rendering": 236,
+            "lifecycle": 115,
+            "editor": 248
+          }
+        }
+      ],
+      "license_paths": []
+    },
+    {
+      "archive": "Dex-master.zip",
+      "sha256": "f9098c99dfc172b70a27cd2c1b9a089b008660db883a2110a2883eb8f5d1d118",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "Dex-master/main.lua",
+          "bytes": 42877,
+          "lines": 1104,
+          "sha256": "45ac00e1d02756fe651c534e7ab29eed35b6402d2ab6395f1d758d0a1b59301f",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 5,
+            "ui_rendering": 9,
+            "lifecycle": 3,
+            "editor": 6
+          }
+        },
+        {
+          "path": "Dex-master/modules/Explorer.lua",
+          "bytes": 67228,
+          "lines": 2228,
+          "sha256": "51e11d30b36ff12688824e871be186cdfefea9ac148002cff79bd8f6b61740a6",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 190,
+            "ui_rendering": 7,
+            "lifecycle": 23,
+            "editor": 2
+          }
+        },
+        {
+          "path": "Dex-master/modules/Lib.lua",
+          "bytes": 224318,
+          "lines": 5746,
+          "sha256": "08865a7a8362f7f4df057cc304afa785d8696f1d20cd1ae72cd23b7385e00af5",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 58,
+            "ui_rendering": 112,
+            "lifecycle": 56,
+            "editor": 123
+          }
+        },
+        {
+          "path": "Dex-master/modules/Properties.lua",
+          "bytes": 74288,
+          "lines": 1907,
+          "sha256": "1e948943ba6dce554b66ac72727376884940c77feda212e9d27058c96ba38ee6",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 34,
+            "ui_rendering": 15,
+            "lifecycle": 4,
+            "editor": 1
+          }
+        },
+        {
+          "path": "Dex-master/modules/ScriptViewer.lua",
+          "bytes": 3143,
+          "lines": 118,
+          "sha256": "b826723ee5fe94c1b8f4f87877c3c475f9241c21703bd25542a9badfe7a7d95e",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 1,
+            "editor": 0
+          }
+        }
+      ],
+      "license_paths": [
+        "Dex-master/LICENSE"
+      ]
+    },
+    {
+      "archive": "DexPlusPlus-main.zip",
+      "sha256": "64e3332ef9ee5258533197643bfa64be3729e023d2694f81970e1ed3397c1a3b",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "DexPlusPlus-main/header.lua",
+          "bytes": 805,
+          "lines": 47,
+          "sha256": "ab910f40f35d00179e4a9ae26c05c4473a74a7b9ea597227bfebaf58d19a619a",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/main.lua",
+          "bytes": 58433,
+          "lines": 1683,
+          "sha256": "1b01087ac1134e73e38ff011949b17e9c9d3542bee1b7de99535b98c62c19c39",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 7,
+            "ui_rendering": 9,
+            "lifecycle": 5,
+            "editor": 6
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/Console.lua",
+          "bytes": 29556,
+          "lines": 804,
+          "sha256": "05161f2533d9ca28a6329ae1e071ba9bbb677574508dce1afe79fe08af303e95",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 2,
+            "ui_rendering": 36,
+            "lifecycle": 3,
+            "editor": 47
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/Explorer.lua",
+          "bytes": 80694,
+          "lines": 2604,
+          "sha256": "7a061e46824775b8027ffa8cece5d0a2707a034fd61a2310ebd9cc8765e43fa2",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 213,
+            "ui_rendering": 8,
+            "lifecycle": 23,
+            "editor": 2
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/Lib.lua",
+          "bytes": 265890,
+          "lines": 7381,
+          "sha256": "682190d74a87d8db4c9d105fa83b38a8dc3306f7adb49941753d1207c6d5aa69",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 72,
+            "ui_rendering": 126,
+            "lifecycle": 54,
+            "editor": 127
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/ModelViewer.lua",
+          "bytes": 11436,
+          "lines": 405,
+          "sha256": "a90c0d409de53c03056a9f671d19abaf251a1a8263d9231594ad7044054c8a7d",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 1,
+            "lifecycle": 2,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/Properties.lua",
+          "bytes": 72647,
+          "lines": 1913,
+          "sha256": "9b62db040b637e91158314b8ec26f876449a793acfe3ab7bdaad97a64c8e4279",
+          "duplicate_of": "DeX-Explorer-main.zip:DeX-Explorer-main/modules/Properties.lua",
+          "marker_line_counts": {
+            "tree_navigation": 34,
+            "ui_rendering": 15,
+            "lifecycle": 4,
+            "editor": 1
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/SaveInstance.lua",
+          "bytes": 9607,
+          "lines": 300,
+          "sha256": "9ca66111d4e515fd92119a12c1e00dca53c2484597f56a38157b78208e3a9447",
+          "duplicate_of": "DeX-Explorer-main.zip:DeX-Explorer-main/modules/SaveInstance.lua",
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 12,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/ScriptViewer.lua",
+          "bytes": 10173,
+          "lines": 307,
+          "sha256": "2a29a6e0b13402118b99979ccede7f66909583d396945dde33f6a180f772dcd6",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-main/modules/SettingsWindow.lua",
+          "bytes": 13066,
+          "lines": 419,
+          "sha256": "0f31e3f65f0aca67ec405ba069d1cbe65cad6e47e3752f509efd24b803086e49",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 3,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        }
+      ],
+      "license_paths": [
+        "DexPlusPlus-main/LICENSE"
+      ]
+    },
+    {
+      "archive": "DexPlusPlus-stable-3.0.zip",
+      "sha256": "edd704afeda6374b4c5493e832e0c09b3658efd973b5e0156ac0ec644226dfa9",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "DexPlusPlus-stable-3.0/header.lua",
+          "bytes": 785,
+          "lines": 47,
+          "sha256": "0ed5c725a3f39c0fd76b82568fbb802e304e4f42ae85b17fb85cdc7c283b815a",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/main.lua",
+          "bytes": 58201,
+          "lines": 1679,
+          "sha256": "635da24055e9c64832ba09014fbc22e692162ed8f7aa636aeac83b180900ee9d",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 7,
+            "ui_rendering": 9,
+            "lifecycle": 5,
+            "editor": 6
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/Console.lua",
+          "bytes": 27776,
+          "lines": 793,
+          "sha256": "508accebd437ba9de13978d89ecd810468502334a548f4f8ac51392be9c764d9",
+          "duplicate_of": "DeX-Explorer-main.zip:DeX-Explorer-main/modules/Console.lua",
+          "marker_line_counts": {
+            "tree_navigation": 2,
+            "ui_rendering": 36,
+            "lifecycle": 3,
+            "editor": 47
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/Explorer.lua",
+          "bytes": 80804,
+          "lines": 2604,
+          "sha256": "1fc3becb5d21cc40ba7fd5789f73b68f41b95f790488d4f5598ffba2ddeeea96",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 213,
+            "ui_rendering": 8,
+            "lifecycle": 23,
+            "editor": 2
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/Lib.lua",
+          "bytes": 263152,
+          "lines": 7280,
+          "sha256": "e9bfdc69a5204485c7975fa8bc2760a8f12df7f090cc152beb6cfd1179b0d784",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 72,
+            "ui_rendering": 126,
+            "lifecycle": 54,
+            "editor": 127
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/ModelViewer.lua",
+          "bytes": 11436,
+          "lines": 405,
+          "sha256": "a90c0d409de53c03056a9f671d19abaf251a1a8263d9231594ad7044054c8a7d",
+          "duplicate_of": "DexPlusPlus-main.zip:DexPlusPlus-main/modules/ModelViewer.lua",
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 1,
+            "lifecycle": 2,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/Properties.lua",
+          "bytes": 72647,
+          "lines": 1913,
+          "sha256": "9b62db040b637e91158314b8ec26f876449a793acfe3ab7bdaad97a64c8e4279",
+          "duplicate_of": "DeX-Explorer-main.zip:DeX-Explorer-main/modules/Properties.lua",
+          "marker_line_counts": {
+            "tree_navigation": 34,
+            "ui_rendering": 15,
+            "lifecycle": 4,
+            "editor": 1
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/SaveInstance.lua",
+          "bytes": 9607,
+          "lines": 300,
+          "sha256": "9ca66111d4e515fd92119a12c1e00dca53c2484597f56a38157b78208e3a9447",
+          "duplicate_of": "DeX-Explorer-main.zip:DeX-Explorer-main/modules/SaveInstance.lua",
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 12,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/ScriptViewer.lua",
+          "bytes": 10173,
+          "lines": 307,
+          "sha256": "2a29a6e0b13402118b99979ccede7f66909583d396945dde33f6a180f772dcd6",
+          "duplicate_of": "DexPlusPlus-main.zip:DexPlusPlus-main/modules/ScriptViewer.lua",
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "DexPlusPlus-stable-3.0/modules/SettingsWindow.lua",
+          "bytes": 13066,
+          "lines": 419,
+          "sha256": "0f31e3f65f0aca67ec405ba069d1cbe65cad6e47e3752f509efd24b803086e49",
+          "duplicate_of": "DexPlusPlus-main.zip:DexPlusPlus-main/modules/SettingsWindow.lua",
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 3,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        }
+      ],
+      "license_paths": [
+        "DexPlusPlus-stable-3.0/LICENSE"
+      ]
+    },
+    {
+      "archive": "FxkeDex-main (1).zip",
+      "sha256": "ce9e96d9645ce7735435a77b77b5644d687beef8ccc39bbc9db2897e09ea3c5e",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "FxkeDex-main/fxkedex.lua",
+          "bytes": 881996,
+          "lines": 28580,
+          "sha256": "c2ccfbb8c1645079b91fcc20311328df17a0e1409135bbf8f500862d973ae837",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 455,
+            "ui_rendering": 330,
+            "lifecycle": 117,
+            "editor": 193
+          }
+        }
+      ],
+      "license_paths": []
+    },
+    {
+      "archive": "FxkeDex-main.zip",
+      "sha256": "ce9e96d9645ce7735435a77b77b5644d687beef8ccc39bbc9db2897e09ea3c5e",
+      "duplicate_of": "FxkeDex-main (1).zip",
+      "files": [
+        {
+          "path": "FxkeDex-main/fxkedex.lua",
+          "bytes": 881996,
+          "lines": 28580,
+          "sha256": "c2ccfbb8c1645079b91fcc20311328df17a0e1409135bbf8f500862d973ae837",
+          "duplicate_of": "FxkeDex-main (1).zip:FxkeDex-main/fxkedex.lua",
+          "marker_line_counts": {
+            "tree_navigation": 455,
+            "ui_rendering": 330,
+            "lifecycle": 117,
+            "editor": 193
+          }
+        }
+      ],
+      "license_paths": []
+    },
+    {
+      "archive": "Highlighter-main.zip",
+      "sha256": "d26cc6cb07b1849462c7aa27a9bda30cd916767f644bf4b1f962e866872621e8",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "Highlighter-main/scripts/run-benchmarks.server.luau",
+          "bytes": 7394,
+          "lines": 282,
+          "sha256": "d6e43439800d88df2f2fbf43c44a5151b49fdb07f79985e1d026113c5e40df02",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 2,
+            "ui_rendering": 5,
+            "lifecycle": 0,
+            "editor": 27
+          }
+        },
+        {
+          "path": "Highlighter-main/scripts/run-tests.server.luau",
+          "bytes": 1711,
+          "lines": 52,
+          "sha256": "170a75f3839c4cd371abe8967d356044f10e33632f387d9e392bdd78c0514662",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Highlighter-main/src/init.luau",
+          "bytes": 1925,
+          "lines": 67,
+          "sha256": "a5b791d103a2a2158443386a5aec4a39a0fbc4ee3bd1721fdc66dab110537920",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 2,
+            "lifecycle": 2,
+            "editor": 19
+          }
+        },
+        {
+          "path": "Highlighter-main/src/labels.luau",
+          "bytes": 17737,
+          "lines": 490,
+          "sha256": "f3898e8c06750682a2d50439fcad58dcb6ba0c0cf1578297c0c14f7f7d8f8966",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 17,
+            "lifecycle": 12,
+            "editor": 43
+          }
+        },
+        {
+          "path": "Highlighter-main/src/lexer/constants.luau",
+          "bytes": 2675,
+          "lines": 72,
+          "sha256": "27c99396509fdaea30d4b1903c0eb168db18125de4f58cf12eda4f5637d6890f",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 2
+          }
+        },
+        {
+          "path": "Highlighter-main/src/lexer/init.luau",
+          "bytes": 35869,
+          "lines": 1080,
+          "sha256": "34ad29701c1682e09c0c72cf327af21defd6cf9303c047d9e8a58c59cc0ce0c3",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 3,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 59
+          }
+        },
+        {
+          "path": "Highlighter-main/src/lexer/language.luau",
+          "bytes": 11851,
+          "lines": 577,
+          "sha256": "9ab8243366a34d8bb9644d7db1eaee695189237efeda133feb0df0bc09aa0432",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Highlighter-main/src/lexer/navigator.luau",
+          "bytes": 10481,
+          "lines": 308,
+          "sha256": "b97e2933396461253980aace2e901b9f7f73937fa17e02b682051597cfe502e2",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 2,
+            "ui_rendering": 0,
+            "lifecycle": 2,
+            "editor": 60
+          }
+        },
+        {
+          "path": "Highlighter-main/src/richtext.luau",
+          "bytes": 10095,
+          "lines": 291,
+          "sha256": "8942bd0ac3d276f17ffee73d8f05c48371c970a8226ccceb0ab7fcd86cc8cb35",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 10,
+            "lifecycle": 0,
+            "editor": 44
+          }
+        },
+        {
+          "path": "Highlighter-main/src/theme.luau",
+          "bytes": 5925,
+          "lines": 173,
+          "sha256": "7cd3389bcd94f80ef036308326ce4b63a85a8e503547e23a7bf7b62c192ae3d2",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 1,
+            "editor": 28
+          }
+        },
+        {
+          "path": "Highlighter-main/src/types.luau",
+          "bytes": 2055,
+          "lines": 80,
+          "sha256": "2dd645cb62d9d50956b32d84780806e59c580a7d761f8cb16a93cc849d6d746b",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 2,
+            "lifecycle": 1,
+            "editor": 23
+          }
+        },
+        {
+          "path": "Highlighter-main/tests/highlighter.test.luau",
+          "bytes": 9958,
+          "lines": 323,
+          "sha256": "a3cbf24a67e2e78ddd4b3f9aec39ca2b41f7d1d060dd48cfad41c2ee67d63412",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 56
+          }
+        },
+        {
+          "path": "Highlighter-main/tests/jest.config.luau",
+          "bytes": 115,
+          "lines": 9,
+          "sha256": "907d131b849c26439718db8e28e41c68c30150708fbad29f0150f04f393a919d",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "Highlighter-main/tests/labels.test.luau",
+          "bytes": 26445,
+          "lines": 779,
+          "sha256": "14b2c770b247063113f57f3b0fdd65c328382ba035471298a7a309ea87393f35",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 8,
+            "lifecycle": 17,
+            "editor": 118
+          }
+        },
+        {
+          "path": "Highlighter-main/tests/lexer.test.luau",
+          "bytes": 28639,
+          "lines": 834,
+          "sha256": "2013904de3bc7dd92f4ab02f7b7c838c223aba6454d8eb69d067da47e45d07e6",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 1,
+            "editor": 75
+          }
+        },
+        {
+          "path": "Highlighter-main/tests/spies.luau",
+          "bytes": 1649,
+          "lines": 52,
+          "sha256": "f0aa10aafe31cb3aa0e1a55b087a084af454fd1795914ea40f13a216e51aa1a5",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 9
+          }
+        }
+      ],
+      "license_paths": [
+        "Highlighter-main/LICENSE"
+      ]
+    },
+    {
+      "archive": "OpenDex-main.zip",
+      "sha256": "390d859b3b86af0191a1eeb0daa9ba289751755f1472a7434ab9b695abded542",
+      "duplicate_of": null,
+      "files": [
+        {
+          "path": "OpenDex-main/header.lua",
+          "bytes": 177,
+          "lines": 13,
+          "sha256": "4ef39a3f50993467385e54e31f2f0f6120d7510ffd24241c93c2223a5ea3c6e3",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 1,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "OpenDex-main/main.lua",
+          "bytes": 63583,
+          "lines": 1653,
+          "sha256": "9c296cec88206cafd0a4e5db84a2c1b3e3dc7c3b5cb06bf6e45f3694444e5fee",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 8,
+            "ui_rendering": 9,
+            "lifecycle": 7,
+            "editor": 11
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/Agent.lua",
+          "bytes": 58741,
+          "lines": 1301,
+          "sha256": "51d81e4f2b214b2a89e0f6a2b2ceeb8e27aa604aad1e9316bb8f8232d91e8e1d",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 19,
+            "ui_rendering": 3,
+            "lifecycle": 5,
+            "editor": 31
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/CommandPalette.lua",
+          "bytes": 10824,
+          "lines": 369,
+          "sha256": "7eff1b630e6d005e08a532502f449b61c6a5f55eb49078894e82b33bc34d96a9",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 5,
+            "ui_rendering": 13,
+            "lifecycle": 1,
+            "editor": 6
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/Console.lua",
+          "bytes": 19287,
+          "lines": 572,
+          "sha256": "3077b4810b69bf1a02abf52269fe03e09ecae082bde6ae4d3e3516f8c2dd0fa9",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 8,
+            "ui_rendering": 14,
+            "lifecycle": 4,
+            "editor": 14
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/Explorer.lua",
+          "bytes": 84870,
+          "lines": 2554,
+          "sha256": "55a776fb39bb84bd3df8f13f20009cdd72966918a85474fb6d9234947c975579",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 206,
+            "ui_rendering": 9,
+            "lifecycle": 22,
+            "editor": 2
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/Flowchart.lua",
+          "bytes": 26575,
+          "lines": 710,
+          "sha256": "a0ec7f162d11cf57c929fb79ed034708dccd4852de2c881422c1fbd3829e03e0",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 25,
+            "ui_rendering": 14,
+            "lifecycle": 0,
+            "editor": 3
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/Lib.lua",
+          "bytes": 273581,
+          "lines": 6785,
+          "sha256": "297c5fdb4e1f315631a0bfd47b8b1e84b77b03932a7f0922291193dde73d2aaa",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 63,
+            "ui_rendering": 130,
+            "lifecycle": 51,
+            "editor": 119
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/ModelViewer.lua",
+          "bytes": 10768,
+          "lines": 336,
+          "sha256": "9e0c371e662ed882870fd3cd94f4518d29a8a16532c94c0887b7d14bead46209",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 1,
+            "lifecycle": 3,
+            "editor": 0
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/Properties.lua",
+          "bytes": 73886,
+          "lines": 1965,
+          "sha256": "fba126091af81ce85931b41c76170f2a0f91d90f61c5b65d05cd767783c4b13b",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 40,
+            "ui_rendering": 15,
+            "lifecycle": 4,
+            "editor": 1
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/RemoteSpy.lua",
+          "bytes": 66300,
+          "lines": 1497,
+          "sha256": "2e71d3fd2c1ba6833f65597f0654f8d21ba13662da25209a25a7b9ecadc23272",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 22,
+            "ui_rendering": 7,
+            "lifecycle": 4,
+            "editor": 1
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/SaveInstance.lua",
+          "bytes": 6171,
+          "lines": 167,
+          "sha256": "78f7cdaa49b1eba59cc264bdbe1caa1daf60d48ac28a8a6857fe0761b5d130f6",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 0,
+            "ui_rendering": 7,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/ScriptAnalysis.lua",
+          "bytes": 113946,
+          "lines": 3318,
+          "sha256": "317a6d825ce072e19c64943193c1eb1fc0ea4ca8e1c31975287548c0f63c4dc3",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 35,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 35
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/ScriptViewer.lua",
+          "bytes": 315745,
+          "lines": 7579,
+          "sha256": "7a841af0d66f9cfb58920f5ae04ee9e75a7d970df49d2e4db3be8d7dd82a87f8",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 156,
+            "ui_rendering": 58,
+            "lifecycle": 2,
+            "editor": 112
+          }
+        },
+        {
+          "path": "OpenDex-main/modules/SettingsWindow.lua",
+          "bytes": 7736,
+          "lines": 182,
+          "sha256": "52493b3e05206e8eb89fe44932ee64dad681c1b1989230b8a8b060c7749e0fc7",
+          "duplicate_of": null,
+          "marker_line_counts": {
+            "tree_navigation": 5,
+            "ui_rendering": 0,
+            "lifecycle": 0,
+            "editor": 0
+          }
+        }
+      ],
+      "license_paths": [
+        "OpenDex-main/LICENSE"
+      ]
+    },
+    {
+      "archive": "RuntimeGameExplorer-main.zip",
+      "sha256": "ddb07279114b2969e925463684ae4f4c168f5f45f3ee7d248b826ea0d00d8ca7",
+      "duplicate_of": null,
+      "files": [],
+      "license_paths": []
+    }
+  ]
+}

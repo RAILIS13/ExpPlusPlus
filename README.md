@@ -1,27 +1,45 @@
-# Exp++ Classic V9
+# Exp++ Classic V18
 
-Independent Studio-inspired Luau inspector for your own Roblox experiences. This is a selective integration of UI and architecture concepts from the supplied Dex sources, not a literal concatenation of their executors. The original archives are not shipped or executed. See `docs/REFERENCE-INVENTORY-V8.json` and `docs/FUSION-V8.md`.
+Inspetor modular de projetos Roblox próprios e analisador offline de fontes e bytecode Luau fornecidos. Interface clássica da V9 preservada. Não requer elevação de identidade; não acessa dados exclusivos do servidor. O adaptador nativo opcional preexistente permanece restrito a experiências pessoalmente próprias e não foi testado neste ambiente.
 
-## Build on Termux
+## Termux
 
-```sh
-pkg install python git gh unzip -y
-cd ~/ExpPlusPlus
-python tools/build_luau.py
-```
+Extraia o ZIP no diretório home (pasta ExpPlusPlus). `python tools/build_luau.py` gera `dist/MiniDex.lua`. Se a pasta já é um repositório, use `git add .`, `git commit -m "Exp++ V18"` e `git push origin main`. Se não, inicialize e conecte a um repositório seu antes de publicar.
 
-The build creates `dist/MiniDex.lua` from the 45 entries in `modules.json`. No network requests are made by the build. Use the bundle as a LocalScript in a private Roblox project, or as a local Studio plugin. A native decompile function, if present, is an optional adapter restricted to personally owned places. It is not a built-in Roblox API, and this adapter is not tested on Delta Android. SourceText and pasted source work independently. No privilege escalation, hidden-property APIs, remote interception, third-party game extraction or arbitrary game-code execution tools are included.
+## Ferramentas novas
 
-## Controls
+- CFG: grafo de blocos de bytecode oficial fornecido em HEX, com destinos, predecessores, sucessores, junções e blocos inalcançáveis. A reconstrução de fonte continua limitada a um subconjunto linear; grafos não são código-fonte recuperado.
+- Rename: sugestões adicionais, relatório de linha e referências e proteção conservadora existente. Validação sintática não prova equivalência semântica. O verificador offline compara bytecode sem depuração em O0/O1/O2 para os exemplos testados.
+- Metrics: contagens lexicais de fonte, não análise semântica completa.
+- Behavior: cole a especificação JSON de `examples_v10/behavior.json` em um documento Edit, depois toque Behavior na barra de ferramentas horizontal. Valida estados e transições declarados manualmente; não coleta eventos de jogos, não recupera código do servidor. O módulo também simula uma sequência de eventos fornecida manualmente.
+- Explorer: atualização automática opcional (menu Toggle live Explorer refresh), com debounce de 1,5s. Desativada inicialmente. Não detecta todas as mudanças de nomes sem nova varredura.
+- Editor: altura de linhas acompanha zoom. Interface clássica da V9 preservada.
 
-* Classic V9 starts with only a compact Explorer docked on the right on wide screens; the game remains visible on the left. Portrait uses the full panel. A script opens the editor on a double tap. The Explorer uses 22-unit rows, 16-unit class icons, 15-unit indentation, a compact title bar, and one filter field. The menu (⌄) provides panel navigation, filters, refresh and other actions. Use the square button to focus the panel and the cross to hide the workspace; Exp++ restores it.
-* Explorer: expand arrows, select a row, tap twice to open or use the menu. Project and Runtime are separate root sets. Default script filtering is heuristic. Refresh after changes. The hierarchy is limited to 20,000 objects. Only authorized, live objects can be inspected. Drag the divider to resize. The Properties split is optional.
-* Properties: searchable categorized public properties, tags, attributes, live refresh. Editing remains Studio-only. 3D opens an approximate viewport preview of up to 100 parts (no mesh geometry reconstruction).
-* Script editor: tabs, virtualized syntax-colored source, line numbers, function outline, search, jump, zoom, rename, diff and bytecode inspection. Scroll the tool strip horizontally for the rest of the tools. Select text opens a separate text field for selection; mobile clipboard behavior depends on the client.
-* The command palette (⌄) provides navigation, refresh and preview. No external dependencies run at runtime.
+## Teste
 
-The native reader is invoked only when explicitly opening a script in a personally owned place and when no supplied source exists. It runs in a separate scheduled Luau task; a native executor crash cannot be caught or prevented by `pcall`. The underlying call cannot be forcibly cancelled. Group-owned places require explicitly supplied source. Never place sensitive source or credentials in replicated attributes.
+Com os executáveis oficiais `luau` e `luau-compile` disponíveis, rode `python tools/test_v8.py` (nome histórico do runner) ou passe `--luau /path/luau --compiler /path/luau-compile`. Os testes não executam o Roblox nem simulam o renderizador Android. Confira `docs/TEST-RESULTS-V10.txt`.
 
-## Tests and limitations
+## Limites
 
-Run `python tools/test_v8.py --luau /path/to/luau --compiler /path/to/luau-compile` with official binaries. Native code generation from raw bytecode remains limited to supported straight-line single-prototype chunks. Branch inspection reports reachability, not fully reconstructed source. Renaming is conservative and may skip ambiguous scopes or typed code. Syntax checks do not prove semantics; the supplied sample was verified by exact stripped bytecode equality at O0/O1/O2. Roblox GUI rendering, actual image loading, touch interaction and Delta's native reader have not been tested in this environment.
+Não há garantia de equivalência em todo código, acesso a scripts do servidor, suporte universal a bytecode, compatibilidade com qualquer executor ou ausência de crashes nativos. Propriedades no celular continuam somente leitura. Não há elevação de Identity 8. Consulte as licenças e referências na pasta docs.
+
+## V11
+See [Script Intelligence](docs/INTELLIGENCE-V11.md) and [test report](docs/TEST-RESULTS-V11.txt).
+
+## V12
+See [Trace Lab V12](docs/TRACE-LAB-V12.md) for the current update, disclosure triangle fix, Studio test helper and validation instructions.
+
+## V13 — Editor & Local Scene
+Veja [Editor & Local Scene](docs/EDITOR-LOCAL-SCENE-V13.md). Source e Renamed são as duas visualizações; Edit salva rascunhos, não substitui scripts em execução. O novo Local Scene (com Undo) e Output são exclusivos de testes no Studio. O menu de contexto abre com toque longo ou clique direito.
+
+## V14 — Reliability & Studio Transactions
+Veja [novidades e limites](docs/RELIABILITY-V14.md) e [resultados](docs/TEST-RESULTS-V14.txt).
+
+## V15 — Navigation & Validation
+See [changes and limitations](docs/NAVIGATION-V15.md), [test results](docs/TEST-RESULTS-V15.txt) and `examples_v15/`. Use `name:"Light Source" class:*light !path:old` in Explorer. ScriptViewer Find now supports Prev/Next and counts. `python tools/check_source.py path/to/file.luau --compiler /path/to/luau-compile` validates syntax offline without executing the file. The optional `--analyzer` requires the official analyzer separately.
+
+## V17 — Reference line audit
+See [audit and limitations](docs/AUDIT-V17.md), [line inventory](docs/REFERENCE-LINES-V17.json), and [tests](docs/TEST-RESULTS-V17.txt).
+
+## V18 — Editor reliability
+See [audit](docs/AUDIT-V18.md) and [test results](docs/TEST-RESULTS-V18.txt).

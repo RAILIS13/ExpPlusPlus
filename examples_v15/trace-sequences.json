@@ -1,0 +1,1 @@
+{"training":[{"before":"Closed","event":"Open","after":"Open"},{"before":"Open","event":"Close","after":"Closed"}],"minSupport":1,"validation":[],"sequences":[{"initial":"Closed","steps":[{"event":"Open","after":"Open"},{"event":"Close","after":"Closed"}]}]}

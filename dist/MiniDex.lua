@@ -1,7 +1,7 @@
--- Exp++ Classic V9 | Pure Luau | authorized project inspector
+-- Exp++ Classic V18 | Pure Luau | authorized project inspector
 local Modules = {}
 Modules.Config = (function()
-return {Version='9.0.0',MaxObjects=20000,MaxScripts=3000,Batch=80,MaxSource=180000,CacheEntries=8,PageSize=20,CodePage=60}
+return {Version='18.0.0',MaxObjects=20000,MaxScripts=3000,Batch=80,MaxSource=180000,CacheEntries=8,PageSize=20,CodePage=60}
 
 end)()
 Modules.Access = (function()
@@ -34,6 +34,30 @@ function N.read(object)
     return result,'Native reader (owned experience); fidelity unverified'
 end
 return N
+
+end)()
+Modules.ScriptContext = (function()
+-- Metadata classification only. Never attempts to recover server-only source.
+local C={}
+function C.classify(class,runContext,path)
+ path=path or ''
+ local private=path=='ServerScriptService' or path=='ServerStorage' or path:match('^ServerScriptService%.')~=nil or path:match('^ServerStorage%.')~=nil
+ if private then return 'Server-only container; source requires authorized project access' end
+ if class=='LocalScript' then return 'Client script; execution depends on placement' end
+ if class=='ModuleScript' then return 'Module; runs in the context of its caller' end
+ if class=='Script' then
+  if runContext=='Client' then return 'Client RunContext script' end
+  if runContext=='Server' then return 'Server RunContext script; do not assume source is replicated' end
+  if runContext=='Plugin' then return 'Studio plugin context' end
+  return 'Legacy script; execution depends on placement'
+ end
+ return 'Not a script'
+end
+function C.describe(obj)
+ local context='';if obj:IsA('BaseScript') then local ok,v=pcall(function() return obj.RunContext.Name end);if ok then context=v end end
+ return C.classify(obj.ClassName,context,obj:GetFullName())
+end
+return C
 
 end)()
 Modules.SourceProvider = (function()
@@ -77,18 +101,51 @@ return R
 
 end)()
 Modules.Query = (function()
+-- Bounded, literal search. No user-controlled Lua patterns.
 local Q={}
-function Q.matches(r,query)
-    for term in query:lower():gmatch('%S+') do
-        local neg=term:sub(1,1)=='!';if neg then term=term:sub(2) end
-        local key,val=term:match('^(%a+):(.+)$');local yes
-        if key=='class' then yes=r.class:lower()==val
-        elseif key=='name' then yes=(r.name or r.path):lower():find(val,1,true)~=nil
-        elseif key=='path' then yes=r.path:lower():find(val,1,true)~=nil
-        else yes=r.path:lower():find(term,1,true)~=nil end
-        if yes==neg then return false end
+local function contains(hay,needle)
+    if not needle:find('*',1,true) then return hay:find(needle,1,true)~=nil end
+    local pos=1
+    for _,piece in ipairs(string.split(needle,'*')) do
+        if piece~='' then local a,b=hay:find(piece,pos,true);if not a then return false end;pos=b+1 end
     end
     return true
+end
+function Q.compile(query)
+    if type(query)~='string' or #query>512 then return nil,'Search limit: 512 bytes' end
+    local terms,buf,quoted={}, {},false
+    local function push()
+        if #buf==0 then return end
+        local raw=table.concat(buf):lower();table.clear(buf)
+        local neg=raw:sub(1,1)=='!';if neg then raw=raw:sub(2) end
+        if raw=='' then return end
+        local key,val=raw:match('^(%a+):(.+)$')
+        if key~='class' and key~='name' and key~='path' then key='path';val=raw end
+        terms[#terms+1]={key=key,value=val,neg=neg}
+    end
+    for i=1,#query do
+        local c=query:sub(i,i)
+        if c=='"' then quoted=not quoted
+        elseif not quoted and c:match('%s') then push()
+        else buf[#buf+1]=c end
+    end
+    if quoted then return nil,'Unclosed quote' end
+    push();if #terms>32 then return nil,'Search limit: 32 terms' end
+    return terms
+end
+function Q.test(r,terms)
+    for _,t in ipairs(terms) do
+        local yes
+        if t.key=='class' then
+            local v=r.class:lower();yes=t.value:find('*',1,true) and contains(v,t.value) or v==t.value
+        elseif t.key=='name' then yes=contains((r.name or r.path):lower(),t.value)
+        else yes=contains(r.path:lower(),t.value) end
+        if yes==t.neg then return false end
+    end
+    return true
+end
+function Q.matches(r,query)
+    local terms=Q.compile(query);return terms~=nil and Q.test(r,terms)
 end
 return Q
 
@@ -108,7 +165,7 @@ end)()
 Modules.Tree = (function()
 local T={}
 function T.collect(roots,alive,progress,includeSystem)
-    local C=Modules.Config;local players=game:GetService("Players");local result,stack,seen={},{},{};local count=0
+    local C=Modules.Config;local players=game:GetService("Players");local result,stack,seen={},{},{};local count=0;local truncated=false
     for i=#roots,1,-1 do stack[#stack+1]={object=roots[i],depth=0} end
     while #stack>0 and count<C.MaxObjects do
         if not alive() then return {},true end
@@ -117,26 +174,60 @@ function T.collect(roots,alive,progress,includeSystem)
             seen[o]=true;count+=1
             r.name=o.Name;r.path=o:GetFullName();r.class=o.ClassName
             local ok,kids=pcall(function() return o:GetChildren() end);kids=ok and kids or {}
-            table.sort(kids,function(a,b) return a.Name<b.Name end)
+            table.sort(kids,function(a,b)
+                local an,bn=a.Name:lower(),b.Name:lower()
+                if an~=bn then return an<bn end
+                if a.Name~=b.Name then return a.Name<b.Name end
+                return a.ClassName<b.ClassName
+            end)
             r.hasChildren=#kids>0;result[#result+1]=r
-            for i=#kids,1,-1 do if #stack+count>=C.MaxObjects then break end;stack[#stack+1]={object=kids[i],depth=r.depth+1} end
+            for i=#kids,1,-1 do if #stack+count>=C.MaxObjects then truncated=true;break end;stack[#stack+1]={object=kids[i],depth=r.depth+1} end
             if count%C.Batch==0 then progress(count);task.wait() end
         end
     end
-    return result,#stack>0 or count>=C.MaxObjects
+    -- Reflect actual indexed children, not children hidden by filters or limits.
+    for i,r in ipairs(result) do local nextRow=result[i+1];r.hasChildren=nextRow~=nil and nextRow.depth>r.depth end
+    return result,truncated or #stack>0 or count>=C.MaxObjects
 end
 function T.visible(records,expanded,query,filter,stars)
-    local out={};local hiddenDepth=nil;query=query:lower()
+    local out={};local hiddenDepth=nil;local terms,err=Modules.Query.compile(query);if not terms then return out,err end;local searching=#terms>0 or filter~='All'
     for _,r in ipairs(records) do
         if hiddenDepth and r.depth<=hiddenDepth then hiddenDepth=nil end
-        local searching=query~='' or filter~='All'
-        if (searching or not hiddenDepth) and (typeof(r.object)~="Instance" or r.object.Parent) and Modules.Query.matches(r,query) then
+        if (searching or not hiddenDepth) and (typeof(r.object)~="Instance" or r.object.Parent) and Modules.Query.test(r,terms) then
             local matches=filter=='All' or filter==r.class or (filter=='Scripts' and (r.class=='LocalScript' or r.class=='ModuleScript' or r.class=='Script')) or (filter=='Stars' and stars[r.object])
             if matches then out[#out+1]=r end
         end
         if not searching and not hiddenDepth and r.hasChildren and not expanded[r.object] then hiddenDepth=r.depth end
     end
     return out
+end
+-- Preserve the ancestry of search matches without modifying expansion state.
+-- One forward pass constructs parent indices; one reverse pass marks ancestors.
+function T.contextRows(records,matches)
+    local wanted,marked,parents,stack,ancestors={}, {}, {}, {}, {}
+    for _,r in ipairs(matches) do wanted[r.object]=true end
+    for i,r in ipairs(records) do
+        while #stack>0 and records[stack[#stack]].depth>=r.depth do table.remove(stack) end
+        parents[i]=stack[#stack];stack[#stack+1]=i
+        marked[i]=wanted[r.object] or false
+    end
+    for i=#records,1,-1 do if marked[i] and parents[i] then marked[parents[i]]=true end end
+    local out={}
+    for i,r in ipairs(records) do
+        if marked[i] and (typeof(r.object)~='Instance' or r.object.Parent) then
+            out[#out+1]=r
+            if not wanted[r.object] then ancestors[r.object]=true end
+        end
+    end
+    return out,ancestors
+end
+function T.anchor(rows,offset,rowHeight)
+    local i=math.floor(math.max(0,offset)/rowHeight)+1
+    local row=rows[i];return row and row.object or nil,math.max(0,offset)%rowHeight
+end
+function T.restoreAnchor(rows,object,remainder,rowHeight,fallback)
+    if object~=nil then for i,r in ipairs(rows) do if r.object==object then return (i-1)*rowHeight+remainder end end end
+    return fallback
 end
 return T
 
@@ -1041,6 +1132,46 @@ end
 return H
 
 end)()
+Modules.ExpressionHints = (function()
+-- Suggestions only; the existing conservative scope resolver decides whether edits are safe.
+local H={}
+local direct={['string.gmatch']='iterator',['string.gsplit']='iterator',['table.isfrozen']='isFrozen',['table.unpack']='firstValue',['math.isfinite']='isFinite',['math.isnan']='isNaN',['math.isinf']='isInfinite',['math.map']='mappedValue',['math.lerp']='interpolatedValue',['buffer.readu8']='byteValue',['buffer.readi32']='integerValue',['buffer.readf32']='floatValue',['buffer.readf64']='numberValue',['buffer.readstring']='decodedText',['utf8.graphemes']='graphemeIterator',['task.cancel']='cancelResult',['Color3.fromHSV']='color',['CFrame.fromAxisAngle']='rotation',['Vector3.FromAxis']='axis',['DateTime.fromUnixTimestamp']='dateTime',['NumberSequenceKeypoint.new']='keypoint',['ColorSequenceKeypoint.new']='keypoint',['Font.new']='font',['Instance.fromExisting']='instanceCopy'}
+local methods={GetPropertyChangedSignal='changedSignal',GetAttributeChangedSignal='attributeSignal',GetChildren='children',GetDescendants='descendants',GetStateEnabled='stateEnabled',GetMoveVelocity='moveVelocity',GetVelocityAtPosition='velocity',GetMaterialColor='materialColor',GetNetworkOwner='networkOwner',GetPivot='pivot',GetBoundingBox='bounds',GetExtentsSize='extentsSize',GetTextBoundsAsync='textBounds',GetPartsObscuringTarget='obstructions',GetScale='scale',GetJoints='joints',GetConstraints='constraints',GetAttribute='attributeValue',GetTags='tags',IsA='matchesClass',IsAncestorOf='isAncestor',IsDescendantOf='isDescendant',IsLoaded='isLoaded',GetDeviceAcceleration='acceleration',GetDeviceRotation='deviceRotation',GetKeysPressed='pressedKeys',GetMouseButtonsPressed='pressedButtons',GetLastInputType='inputType',GetTouchingParts='touchingParts',IsKeyDown='isKeyDown',GetMarkerReachedSignal='markerSignal'}
+function H.infer(rhs)
+    local call=rhs:match('^([%a_][%w_.]*)%s*%(');if call and direct[call] then return direct[call] end
+    local method=rhs:match('^.-:([%a_][%w_]*)%s*%(');if method and methods[method] then return methods[method] end
+    if rhs:match('^Enum%.[%w_]+%.[%w_]+$') then return 'enumValue' end
+    if rhs:match('^%w+%s*==%s*nil$') then return 'isMissing' end
+    if rhs:match('^%w+%s*~=%s*nil$') then return 'isPresent' end
+    if rhs:match('^%w+%s*%.%.') then return 'combinedText' end
+    if rhs:match('^%w+%s*%[%s*["\'][%w_]+["\']%s*%]$') then local n=rhs:match('["\']([%a_][%w_]*)["\']');return n end
+end
+return H
+
+end)()
+Modules.AdvancedHints = (function()
+local H={}
+local calls={['TweenInfo.new']='tweenInfo',['Ray.new']='ray',['Axes.new']='axes',['Faces.new']='faces',['Region3.new']='region',['PathWaypoint.new']='waypoint',['Vector2int16.new']='gridPosition',['Vector3int16.new']='gridPosition',['buffer.create']='buffer',['buffer.fromstring']='buffer',['buffer.tostring']='bufferText',['buffer.len']='byteCount',['bit32.bxor']='xorBits',['bit32.lshift']='shiftedBits',['bit32.rshift']='shiftedBits',['math.acos']='angle',['math.asin']='angle',['math.atan']='angle',['math.fmod']='remainder',['math.pow']='power',['string.rep']='repeatedText',['string.reverse']='reversedText',['string.byte']='byteValue',['string.char']='character',['utf8.char']='character',['utf8.offset']='byteOffset',['table.freeze']='frozenTable',['table.move']='destination',['typeof']='valueType',['type']='valueType',['collectgarbage']='memoryUsage'}
+local methods={CreateTween='tween',Create='createdObject',CreatePath='path',ComputeAsync='pathResult',GetWaypoints='waypoints',LoadAnimation='animationTrack',GetMouseDelta='mouseDelta',GetGuiInset='guiInset',GetGuiObjectsAtPosition='guiObjects',GetAttributeChangedSignal='attributeSignal',GetChildren='children',GetDescendants='descendants',GetRootPart='rootPart',GetActor='actor',GetScale='scale',GetAccessories='accessories',GetHumanoidDescription='description',GetAppliedDescription='description',GetUserIdFromNameAsync='userId',GetNameFromUserIdAsync='userName',GetFriendsAsync='friendPages',GetCurrentPage='pageItems',GetServerTimeNow='serverTime',GetMinutesAfterMidnight='minutesAfterMidnight',GetSunDirection='sunDirection',GetMoonDirection='moonDirection',IsPlaying='isPlaying',IsFocused='isFocused',IsRunning='isRunning',IsClient='isClient',IsServer='isServer',IsStudio='isStudio',IsMouseButtonPressed='isMousePressed',GetKeysPressed='pressedKeys',GetStringForKeyCode='keyLabel',GetPlatform='platform',GetTargetPoint='targetPoint',PointToObjectSpace='localPoint',PointToWorldSpace='worldPoint',VectorToObjectSpace='localVector',VectorToWorldSpace='worldVector',GetComponents='components',FuzzyEq='approximatelyEqual',GetMaterialColor='materialColor',GetCollisionGroups='collisionGroups',GetAttribute='attributeValue'}
+local props={AbsolutePosition='absolutePosition',AbsoluteRotation='absoluteRotation',AnchorPoint='anchorPoint',AssemblyAngularVelocity='angularVelocity',AssemblyCenterOfMass='centerOfMass',AssemblyMass='assemblyMass',AssemblyRootPart='assemblyRootPart',CameraSubject='cameraSubject',CameraType='cameraType',FieldOfView='fieldOfView',LookVector='lookDirection',RightVector='rightDirection',UpVector='upDirection',WorldPosition='worldPosition',WorldCFrame='worldTransform',WorldAxis='worldAxis',PrimaryPart='primaryPart',HumanoidRootPart='rootPart',MoveDirection='moveDirection',FloorMaterial='floorMaterial',JumpPower='jumpPower',JumpHeight='jumpHeight',MaxHealth='maxHealth',UserId='userId',DisplayName='displayName',TeamColor='teamColor',InputObject='input',KeyCode='keyCode',UserInputType='inputType',UserInputState='inputState',Delta='delta',TimePosition='timePosition',PlaybackSpeed='playbackSpeed',PlaybackState='playbackState',SoundId='soundId',AnimationId='animationId',ImageRectOffset='imageOffset',ImageRectSize='imageSize',TextBounds='textBounds',TextTransparency='textTransparency',BackgroundTransparency='backgroundTransparency',AbsoluteCanvasSize='canvasSize',CanvasGroup='canvasGroup',LayoutOrder='layoutOrder',ZIndex='zIndex',WalkToPoint='walkTarget',Distance='distance',Normal='normal',Material='material',Instance='hitInstance',Color='color',Enabled='isEnabled',Transparency='transparency'}
+local moreCalls={['math.clamp']='clampedValue',['math.floor']='roundedDown',['math.ceil']='roundedUp',['math.sqrt']='squareRoot',['math.rad']='radians',['math.deg']='degrees',['math.sign']='sign',['math.noise']='noiseValue',['string.format']='formattedText',['string.lower']='lowercaseText',['string.upper']='uppercaseText',['string.sub']='substring',['string.match']='match',['string.gsub']='replacedText',['table.concat']='joinedText',['table.clone']='clonedTable',['table.pack']='packedValues',['table.find']='itemIndex',['task.spawn']='thread',['task.defer']='thread',['task.delay']='scheduledThread',['os.clock']='timestamp',['os.time']='unixTime',['DateTime.now']='dateTime',['Random.new']='random',['ColorSequence.new']='colorSequence',['NumberSequence.new']='numberSequence',['NumberRange.new']='numberRange',['RaycastParams.new']='raycastParams',['OverlapParams.new']='overlapParams',['Rect.new']='rectangle',['PhysicalProperties.new']='physicalProperties',['Font.new']='font',['UDim.new']='dimension'}
+local moreMethods={GetBoundingBox='boundingBox',GetExtentsSize='extentsSize',GetPivot='pivot',GetMass='mass',GetPropertyChangedSignal='propertySignal',GetAttributes='attributes',GetTags='tags',GetTagged='taggedObjects',GetTouchingParts='touchingParts',GetPartsInPart='overlappingParts',GetPartBoundsInBox='overlappingParts',GetPartBoundsInRadius='overlappingParts',GetMarkerReachedSignal='markerSignal',GetPlayingAnimationTracks='animationTracks',WorldToViewportPoint='viewportPoint',WorldToScreenPoint='screenPoint',ViewportPointToRay='viewportRay',ScreenPointToRay='screenRay',JSONEncode='jsonText',JSONDecode='decodedData',GenerateGUID='guid',GetTextSize='textSize',GetFullName='fullName',GetPlayers='players',GetPlayerFromCharacter='player',GetNetworkOwner='networkOwner',IsDescendantOf='isDescendant',IsAncestorOf='isAncestor',IsA='matchesClass'}
+local extraCalls={['math.atan2']='angle',['math.log']='logarithm',['math.exp']='exponential',['string.len']='textLength',['string.pack']='packedBytes',['string.unpack']='unpackedValue',['utf8.len']='characterCount',['utf8.codepoint']='codePoint',['table.create']='items',['table.isfrozen']='isFrozen',['buffer.readf32']='floatValue',['buffer.readf64']='doubleValue',['buffer.readi16']='signedValue',['buffer.readu32']='unsignedValue',['CFrame.lookAt']='lookTransform',['CFrame.fromMatrix']='transform',['Color3.fromHex']='color',['DateTime.fromUnixTimestamp']='dateTime'}
+local extraMethods={GetScale='scale',GetVelocityAtPosition='pointVelocity',GetConnectedParts='connectedParts',GetJoints='joints',GetClosestPointOnSurface='surfacePoint',GetDebugId='debugId',GetModelCFrame='modelTransform',GetDistanceFromCharacter='characterDistance',GetHumanoidDescriptionFromUserId='description',GetProductInfo='productInfo',GetPropertyChangedSignal='propertySignal',GetTextBoundsAsync='textBounds',GetImageSize='imageSize',ToOrientation='orientation',ToEulerAnglesXYZ='angles',ToAxisAngle='axis',Lerp='interpolatedValue',Dot='dotProduct',Cross='crossProduct',ToHex='hexColor',ToIsoDate='isoDate'}
+function H.more(rhs)
+ local call=rhs:match('^([%a_][%w_.]*)%s*%(');if call and (moreCalls[call] or extraCalls[call]) then return moreCalls[call] or extraCalls[call] end
+ local method=rhs:match(':([%a_][%w_]*)%s*%(');if method then return moreMethods[method] or extraMethods[method] end
+end
+function H.infer(rhs)
+ local call=rhs:match('^([%a_][%w_.]*)%s*%(');if call and calls[call] then return calls[call] end
+ local method=rhs:match(':([%a_][%w_]*)%s*%(');if method and methods[method] then return methods[method] end
+ local property=rhs:match('%.([%a_][%w_]*)$');if property and props[property] then return props[property] end
+ local n=rhs:match('^Enum%.%w+%.([%a_][%w_]*)$');if n then return n:sub(1,1):lower()..n:sub(2)..'Value' end
+ if rhs:match('^#') then return 'count' end
+end
+return H
+
+end)()
 Modules.Renamer = (function()
 local Lexer=Modules.Lexer
 local Renamer={}
@@ -1053,7 +1184,7 @@ local function inferred(rhs)
     if rhs:match('^string%.split%s*%(') then return 'lines' end
     if rhs:match('^#%s*[%a_][%w_]*$') then return 'count' end
     if rhs:match('^%{%s*%}$') then return 'items' end
-    n=Modules.ContextHints.infer(rhs) or Modules.FlowHints.infer(rhs); if n then return n end
+    n=Modules.ContextHints.infer(rhs) or Modules.AdvancedHints.infer(rhs) or Modules.ExpressionHints.infer(rhs) or Modules.FlowHints.infer(rhs) or Modules.AdvancedHints.more(rhs); if n then return n end
     n=rhs:match('%.([%a_][%w_]*)$'); if n then return n end
 end
 local reserved={['and']=true,['break']=true,['do']=true,['else']=true,['elseif']=true,['end']=true,['false']=true,['for']=true,['function']=true,['if']=true,['in']=true,['local']=true,['nil']=true,['not']=true,['or']=true,['repeat']=true,['return']=true,['then']=true,['true']=true,['until']=true,['while']=true,['continue']=true,['type']=true,['export']=true}
@@ -1146,7 +1277,7 @@ function Renamer.run(source)
             end
         end
     end
-    local replacements,report={},{}
+    local replacements,report,evidence={},{},{}
     -- Build an identifier index once instead of rescanning all tokens for every candidate.
     local occurrences={};local curly=0
     for i,x in ipairs(sig) do
@@ -1172,12 +1303,113 @@ function Renamer.run(source)
             used[n]=true
             for _,x in ipairs(refs) do replacements[x.a]=n end
             report[#report+1]=old..' -> '..n
+            evidence[#evidence+1]={original=old,suggested=n,line=c.token.line,references=#refs-1,confidence='heuristic'}
         end
     end
     local out={}; for _,x in ipairs(t) do out[#out+1]=replacements[x.a] or x.text end
-    return table.concat(out),{changed=#report,renames=report,reason='Scope-aware conservative pass; names are inferred'}
+    return table.concat(out),{changed=#report,renames=report,evidence=evidence,reason='Scope-aware conservative pass; names are inferred'}
 end
 return Renamer
+
+end)()
+Modules.BindingHints = (function()
+-- Conservative supplementary pass. Only unique generated binding names are changed.
+local H={}
+local reserved={};for w in ('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export self'):gmatch('%S+') do reserved[w]=true end
+local events={InputBegan={'input','gameProcessed'},InputEnded={'input','gameProcessed'},InputChanged={'input','gameProcessed'},PlayerAdded={'player'},PlayerRemoving={'player'},CharacterAdded={'character'},CharacterRemoving={'character'},ChildAdded={'child'},ChildRemoved={'child'},DescendantAdded={'descendant'},DescendantRemoving={'descendant'},Touched={'otherPart'},TouchEnded={'otherPart'},Heartbeat={'deltaTime'},RenderStepped={'deltaTime'},Stepped={'time','deltaTime'},Activated={'input','clickCount'}}
+local returns={pcall={'success','result'},xpcall={'success','result'},['string.find']={'matchStart','matchEnd'},['string.gsub']={'replacedText','replacementCount'},['coroutine.resume']={'success','result'},['math.modf']={'integerPart','fractionalPart'},['math.frexp']={'mantissa','exponent'},['math.noise']={'noise'}}
+local methods={GetBoundingBox={'boundsCFrame','boundsSize'},WorldToViewportPoint={'viewportPoint','onScreen'},WorldToScreenPoint={'screenPoint','onScreen'},GetUserThumbnailAsync={'thumbnail','isReady'},GetGuiInset={'topLeftInset','bottomRightInset'},GetMouseDelta={'mouseDelta'},ToEulerAnglesXYZ={'angleX','angleY','angleZ'},ToOrientation={'angleX','angleY','angleZ'}}
+local function generated(n) return n:match('^v%d+$') or n:match('^v_u_%d+$') or n:match('^var%d+$') or n:match('^r%d+$') or n:match('^p%d+$') or n:match('^a%d+$') or n:match('^l_%w+_%d+$') end
+function H.run(source)
+    local tokens=Modules.Lexer.scan(source);local sig,used={},{}
+    for _,x in ipairs(tokens) do if x.kind~='space' and x.kind~='comment' then sig[#sig+1]=x;if x.kind=='id' then used[x.text]=true end end end
+    local function at(i) return sig[i] and sig[i].text or '' end
+    for i,t in ipairs(sig) do
+        if t.text=='::' or t.text=='type' or t.text=='export' or (t.text==':' and at(i+2)~='(') then return source,{} end
+    end
+    Modules.ScopeMap.build(sig)
+    local hints=Modules.UsageHints.collect(sig)
+    local candidates,bindings={},{}
+    local function bind(i,scope,stop,hint,kind)
+        local t=sig[i];if not t or t.kind~='id' then return end
+        local old=t.text;bindings[old]=(bindings[old] or 0)+1
+        if generated(old) and hint and hint:match('^[%a_][%w_]*$') then candidates[old]={i=i,scope=scope,stop=stop,hint=hint,kind=kind} end
+    end
+    local function namesAt(i)
+        local names={};while sig[i] and sig[i].kind=='id' and not reserved[at(i)] do names[#names+1]=i;i+=1;if at(i)~=',' then break end;i+=1 end
+        return names,i
+    end
+    for i,t in ipairs(sig) do
+        if t.text=='local' then
+            if at(i+1)=='function' then bind(i+2,t.scope,i+2,nil,'function')
+            else
+                local names,j=namesAt(i+1);local multi=nil
+                if #names>1 and at(j)=='=' then
+                    local first=at(j+1);local dot=at(j+2);local second=at(j+3)
+                    if dot=='.' and at(j+4)=='(' then multi=returns[first..'.'..second]
+                    elseif dot=='(' then multi=returns[first]
+                    elseif dot==':' and at(j+4)=='(' then multi=methods[second] end
+                    if multi then
+                        local start=dot=='(' and j+2 or j+4;local depth=0;local endAt=nil
+                        for k=start,#sig do local v=at(k);if v=='(' then depth+=1 elseif v==')' then depth-=1;if depth==0 then endAt=k;break end end end
+                        -- Only an isolated call on its own line or before a statement terminator.
+                        local following=endAt and sig[endAt+1]
+                        local continuation={['and']=true,['or']=true,['not']=true,['in']=true};local stopwords={['local']=true,['return']=true,['end']=true,['else']=true,['elseif']=true,['if']=true,['for']=true,['while']=true,[';']=true}
+                        if not endAt or (following and not stopwords[following.text] and (following.line==sig[endAt].line or following.kind~='id' or continuation[following.text])) then multi=nil else j=endAt end
+                    end
+                end
+                for k,idx in ipairs(names) do bind(idx,t.scope,j,multi and multi[k] or nil,'multiple result') end
+            end
+        elseif t.text=='function' then
+            local j=i+1;while sig[j] and at(j)~='(' do j+=1 end
+            if sig[j] then
+                local names,finish=namesAt(j+1)
+                local ev=nil
+                if at(i-1)=='(' and at(i-2)=='Connect' and at(i-3)==':' then ev=events[at(i-4)] end
+                for k,idx in ipairs(names) do bind(idx,sig[idx].scope,finish,(ev and ev[k]) or hints[at(idx)],'parameter') end
+                if at(finish)~=')' then for _,idx in ipairs(names) do candidates[at(idx)]=nil end end
+            end
+        elseif t.text=='for' then
+            local names,j=namesAt(i+1);local hint={}
+            if at(j)=='=' then hint[1]='index'
+            elseif at(j)=='in' then
+                if at(j+1)=='ipairs' then hint={'index','item'} elseif at(j+1)=='pairs' then hint={'key','value'} end
+            end
+            local stop=nil
+            for k=j+1,math.min(#sig,j+100) do if at(k)=='do' then stop=k;break elseif at(k)=='function' or at(k)=='end' or at(k)=='for' then break end end
+            for k,idx in ipairs(names) do bind(idx,stop and sig[stop+1] and sig[stop+1].scope or nil,stop or #sig,stop and (hints[at(idx)] or hint[k]) or nil,'loop variable') end
+        end
+    end
+    local replacements,evidence={},{}
+    local occurrences={};local curly=0
+    for i,x in ipairs(sig) do
+        if x.text=='{' then curly+=1 elseif x.text=='}' then curly-=1 end
+        if x.kind=='id' and candidates[x.text] then
+            local list=occurrences[x.text] or {};occurrences[x.text]=list;list[#list+1]={i=i,x=x,curly=curly}
+        end
+    end
+    local names={};for name in pairs(candidates) do names[#names+1]=name end;table.sort(names)
+    for _,old in ipairs(names) do
+        local c=candidates[old];local safe=bindings[old]==1 and c.scope~=nil and not reserved[c.hint];local refs={}
+        if safe then for _,occ in ipairs(occurrences[old] or {}) do
+            local i,x,curly=occ.i,occ.x,occ.curly
+            if true then
+                if i==c.i then refs[#refs+1]=x
+                elseif at(i-1)=='.' or at(i-1)==':' then
+                elseif i<=c.stop or not Modules.ScopeMap.contains(c.scope,x.scope) or (curly>0 and at(i+1)=='=') then safe=false;break
+                else refs[#refs+1]=x end
+            end
+        end end
+        if safe and #refs>0 then
+            local name=c.hint;local suffix=2;while used[name] or reserved[name] do name=c.hint..suffix;suffix+=1 end;used[name]=true
+            for _,x in ipairs(refs) do replacements[x.a]=name end
+            evidence[#evidence+1]={original=old,suggested=name,line=sig[c.i].line,references=#refs-1,confidence='heuristic: '..c.kind}
+        end
+    end
+    local out={};for _,x in ipairs(tokens) do out[#out+1]=replacements[x.a] or x.text end
+    return table.concat(out),evidence
+end
+return H
 
 end)()
 Modules.Opcodes = (function()
@@ -1281,6 +1513,91 @@ return {
 }
 
 end)()
+Modules.GraphCycles = (function()
+-- Iterative Kosaraju: actual strongly connected regions, no recursion.
+local C={}
+function C.inspect(graph)
+    local blocks=graph.blocks;local seen,order={},{}
+    for id,b in ipairs(blocks) do
+        if b.reachable and not seen[id] then
+            local stack={{id=id,next=1}};seen[id]=true
+            while #stack>0 do
+                local top=stack[#stack];local target=blocks[top.id].succ[top.next]
+                if target then top.next+=1;if not seen[target] then seen[target]=true;stack[#stack+1]={id=target,next=1} end
+                else order[#order+1]=top.id;table.remove(stack) end
+            end
+        end
+    end
+    local assigned,regions={},{};local cyclic=0
+    for i=#order,1,-1 do
+        local id=order[i]
+        if not assigned[id] then
+            local region={};local stack={id};assigned[id]=true
+            while #stack>0 do
+                local v=table.remove(stack);region[#region+1]=v
+                for _,p in ipairs(blocks[v].pred) do if blocks[p].reachable and not assigned[p] then assigned[p]=true;stack[#stack+1]=p end end
+            end
+            table.sort(region);local loop=#region>1
+            if not loop then for _,s in ipairs(blocks[id].succ) do if s==id then loop=true end end end
+            if loop then cyclic+=1 end
+            regions[#regions+1]={blocks=region,cyclic=loop}
+        end
+    end
+    return {regions=regions,cyclic=cyclic}
+end
+return C
+
+end)()
+Modules.Graph = (function()
+-- Basic-block graph for explicitly supplied offline bytecode. No execution.
+local G={}
+function G.build(rows)
+    assert(#rows<=20000,'Graph limit')
+    local leaders,pcIndex={},{}
+    if #rows==0 then return {blocks={},edges=0,loops=0,joins=0,reachable=0,unreachable=0} end
+    leaders[rows[1].pc]=true
+    for _,r in ipairs(rows) do pcIndex[r.pc]=true end
+    for _,r in ipairs(rows) do
+        if r.target then assert(pcIndex[r.target],'Invalid target');leaders[r.target]=true end
+        if (r.target or not r.fall) and pcIndex[r.nextPc] then leaders[r.nextPc]=true end
+    end
+    local blocks,byPc={},{};local b
+    for _,r in ipairs(rows) do
+        if leaders[r.pc] then b={id=#blocks+1,first=r.pc,last=r.pc,count=0,succ={},pred={}};blocks[#blocks+1]=b end
+        b.last=r.pc;b.count+=1;b.tail=r;byPc[r.pc]=b.id
+    end
+    local edges,loops=0,0
+    for _,block in ipairs(blocks) do
+        local r=block.tail;local targets={}
+        if r.target then targets[#targets+1]=r.target end
+        if r.fall and byPc[r.nextPc] then targets[#targets+1]=r.nextPc end
+        local seen={}
+        for _,pc in ipairs(targets) do
+            local id=byPc[pc]
+            if not seen[id] then seen[id]=true;block.succ[#block.succ+1]=id;local dst=blocks[id];dst.pred[#dst.pred+1]=block.id;edges+=1;if id<=block.id then loops+=1 end end
+        end
+        block.tail=nil
+    end
+    local stack={1};local visited={[1]=true};local reachable=0
+    while #stack>0 do local id=table.remove(stack);reachable+=1;for _,n in ipairs(blocks[id].succ) do if not visited[n] then visited[n]=true;stack[#stack+1]=n end end end
+    local joins=0
+    for _,block in ipairs(blocks) do block.reachable=visited[block.id]==true;if #block.pred>1 then joins+=1 end end
+    return {blocks=blocks,edges=edges,loops=loops,joins=joins,reachable=reachable,unreachable=#blocks-reachable}
+end
+function G.describe(g)
+    local lines={'-- Offline control-flow graph; backward edges are not proof of loops.'}
+    for _,b in ipairs(g.blocks) do
+        local to={};for _,id in ipairs(b.succ) do to[#to+1]='B'..id end
+        lines[#lines+1]=string.format('B%d [PC %d..%d] %s -> %s',b.id,b.first,b.last,b.reachable and '' or '(unreachable)',#to>0 and table.concat(to,', ') or 'exit')
+    end
+    local cycleInfo=Modules.GraphCycles.inspect(g)
+    lines[#lines+1]=string.format('Reachable cyclic regions: %d',cycleInfo.cyclic)
+    for _,r in ipairs(cycleInfo.regions) do if r.cyclic then local ids={};for _,id in ipairs(r.blocks) do ids[#ids+1]='B'..id end;lines[#lines+1]='Cycle region: '..table.concat(ids,', ') end end
+    return table.concat(lines,'\n')
+end
+return G
+
+end)()
 Modules.ControlFlow = (function()
 local F={}
 function F.analyze(words)
@@ -1311,52 +1628,110 @@ function F.analyze(words)
     local visited,stack={},{};if byPc[1] then stack[1]=1 end
     while #stack>0 do local pc0=table.remove(stack);if not visited[pc0] then visited[pc0]=true;local r=byPc[pc0];if r.target and not visited[r.target] then stack[#stack+1]=r.target end;if r.fall and byPc[r.nextPc] and not visited[r.nextPc] then stack[#stack+1]=r.nextPc end end end
     local reachable,unreachable=0,0;for _,r in ipairs(rows) do if visited[r.pc] then reachable+=1 else unreachable+=1 end end
-    return table.concat(lines,'\n'),{blocks=blocks,branches=branches,operations=#rows,backwardEdges=backwardEdges,conditionalEdges=conditionalEdges,returns=returns,reachable=reachable,unreachable=unreachable}
+    local graph=Modules.Graph.build(rows)
+    return table.concat(lines,'\n'),{edges=graph.edges,joins=graph.joins,reachableBlocks=graph.reachable,unreachableBlocks=graph.unreachable,blocks=blocks,branches=branches,operations=#rows,backwardEdges=backwardEdges,conditionalEdges=conditionalEdges,returns=returns,reachable=reachable,unreachable=unreachable},graph
 end
 return F
 
 end)()
+Modules.ChunkReader = (function()
+-- Offline parser for explicitly supplied official bytecode (versions 6 and 14).
+-- Never loads or executes the chunk. Reference: official Luau VM/src/lvmload.cpp.
+local R={}
+function R.read(data)
+ assert(type(data)=='string' and #data<=262144,'Bytecode size limit')
+ local p=1
+ local function take(n) assert(n>=0 and p+n-1<=#data,'Truncated bytecode');local x=data:sub(p,p+n-1);p+=n;return x end
+ local function u8() return string.byte(take(1)) end
+ local function var() local n=0;for k=0,4 do local b=u8();n+=(b%128)*2^(7*k);if b<128 then assert(n<=4294967295,'Varint overflow');return n end end;error('Bad varint') end
+ local function bounded(limit) local n=var();assert(n<=limit,'Count limit');return n end
+ local function u32() return (string.unpack('<I4',take(4))) end
+ local version=u8();assert(version==6 or version==14,'Unsupported version '..version)
+ local tv=u8();assert(tv>=1 and tv<=3,'Unsupported type version')
+ local strings={};for i=1,bounded(10000) do strings[i]=take(var()) end
+ local function str(i) if i==0 then return '' end;return assert(strings[i],'Invalid string index') end
+ if tv==3 then for i=1,256 do local tag=u8();if tag==0 then break end;str(var());assert(i<256,'Remapping limit') end end
+ local np=bounded(512);assert(np>0,'No prototypes');local protos={};local total=0
+ for id=0,np-1 do
+  local finish=nil;if version>=12 then local size=var();finish=p+size;assert(finish<=#data,'Bad prototype size') end
+  local q={id=id,stack=u8(),params=u8(),upvalues=u8(),vararg=u8(),constants={},children={},locals={},upvalueNames={},words={}}
+  assert(q.params<=q.stack and q.vararg<=1,'Invalid prototype header')
+  local flags=u8();take(var());local count=bounded(20000);total+=count;assert(count>0 and total<=30000,'Instruction limit')
+  for i=1,count do q.words[i]=u32() end
+  for i=1,bounded(10000) do
+   local tag=u8();local c={tag=tag}
+   if tag==0 then c.literal='nil'
+   elseif tag==1 then local b=u8();assert(b<=1,'Bad boolean');c.literal=b==1 and 'true' or 'false'
+   elseif tag==2 then local n=string.unpack('<d',take(8));if n==n and math.abs(n)<math.huge then c.literal=string.format('%.17g',n);if n==0 and 1/n<0 then c.literal='-0.0' end end
+   elseif tag==3 then c.value=str(var());c.literal=string.format('%q',c.value)
+   elseif tag==4 then c.import=u32()
+   elseif tag==5 or tag==8 then c.keys={};for j=1,bounded(10000) do local key=var();local value=-1;if tag==8 then value=string.unpack('<i4',take(4)) end;c.keys[j]={key=key,value=value} end
+   elseif tag==6 then c.proto=var();assert(c.proto<np,'Bad closure proto')
+   elseif tag==7 then take(16)
+   elseif tag==11 and version==14 then take(32)
+   else error('Unsupported constant tag '..tag) end
+   q.constants[i]=c
+  end
+  for i=1,bounded(512) do local child=var();assert(child<np,'Invalid child prototype');q.children[i]=child end
+  q.line=var();q.name=str(var())
+  if u8()~=0 then local gap=u8();assert(gap<=31,'Bad line gap');take(count+4*(math.floor((count-1)/2^gap)+1)) end
+  if u8()~=0 then
+   for i=1,bounded(10000) do local name,startPc,endPc,reg=str(var()),var(),var(),u8();assert(startPc<=endPc and endPc<=count and reg<q.stack,'Invalid debug local');q.locals[i]={name=name,startPc=startPc,endPc=endPc,register=reg} end
+   for i=1,bounded(255) do q.upvalueNames[i]=str(var()) end
+  end
+  if version>=11 then for _=1,bounded(20000) do local typ=u8();assert(typ==0 or typ==1,'Unknown feedback slot');var() end end
+  if version>=12 and bit32.band(flags,8)~=0 then local done=false;for _=1,10 do if u8()<128 then done=true;break end end;assert(done,'Invalid cost') end
+  if finish then assert(p==finish,'Prototype size mismatch') end
+  protos[id+1]=q
+ end
+ local main=var();assert(main<np and p==#data+1,'Invalid main/trailing bytes')
+ return {version=version,typesVersion=tv,prototypes=protos,main=main,instructions=total}
+end
+function R.inspect(chunk,mode)
+ local texts={};local totals={version=chunk.version,prototypes=#chunk.prototypes,main=chunk.main,instructions=chunk.instructions}
+ for _,q in ipairs(chunk.prototypes) do
+  local asm,meta,graph=Modules.ControlFlow.analyze(q.words)
+  texts[#texts+1]=string.format('-- Prototype %d%s | params=%d upvalues=%d | %s',q.id,q.id==chunk.main and ' [main]' or '',q.params,q.upvalues,string.format('%q',q.name))
+  if #q.locals>0 then for _,v in ipairs(q.locals) do texts[#texts+1]=string.format('-- Debug local r%d %q [%d,%d)',v.register,v.name,v.startPc,v.endPc) end end
+  texts[#texts+1]=mode=='graph' and Modules.Graph.describe(graph) or asm
+  for k,v in pairs(meta) do if type(v)=='number' then totals[k]=(totals[k] or 0)+v end end
+ end
+ return table.concat(texts,'\n'),totals
+end
+return R
+
+end)()
 Modules.Bytecode = (function()
 -- Standalone reader for explicitly provided, unencrypted official Luau bytecode.
--- Supported subset: one prototype, straight-line register operations, primitive constants.
+-- Supported source subset: straight-line prototypes without captured upvalues.
 local Bytecode={}
 function Bytecode.decode(data,mode)
-    assert(type(data)=='string' and #data<=262144,'Bytecode size limit')
-    local p=1
-    local function take(n) assert(n>=0 and p+n-1<=#data,'Truncated bytecode'); local x=data:sub(p,p+n-1);p+=n;return x end
-    local function u8() return string.byte(take(1)) end
-    local function var()
-        local n=0; for k=0,4 do local b=u8(); n+=(b%128)*2^(k*7); if b<128 then assert(n<=4294967295,'Varint overflow'); return n end end; error('Bad varint')
-    end
-    local function u32() return (string.unpack('<I4',take(4))) end
-    local version=u8(); assert(version==6 or version==14,'Unsupported version '..version)
-    local tv=u8(); assert(tv>=1 and tv<=3,'Unsupported type version')
-    local strings={}; local ns=var(); assert(ns<=10000,'String limit'); for i=1,ns do strings[i]=take(var()) end
-    if tv==3 then for i=1,256 do local tag=u8(); if tag==0 then break end; var(); assert(i<256,'Remapping limit') end end
-    assert(var()==1,'Only single-prototype chunks supported')
-    local protoEnd=nil; if version>=12 then local size=var(); protoEnd=p+size; assert(protoEnd<=#data,'Bad prototype size') end
-    local stack,params,ups,va=u8(),u8(),u8(),u8(); assert(params==0 and ups==0,'Parameters/upvalues unsupported'); u8(); take(var())
-    local count=var(); assert(count>0 and count<=20000,'Instruction limit')
-    local ins={}; for i=1,count do ins[i]=u32() end
-    local constants={}; local nk=var(); assert(nk<=10000,'Constant limit')
-    for i=1,nk do
-        local tag=u8()
-        if tag==0 then constants[i]='nil'
-        elseif tag==1 then local b=u8(); assert(b<=1,'Bad boolean'); constants[i]=b==1 and 'true' or 'false'
-        elseif tag==2 then local n=string.unpack('<d',take(8)); assert(n==n and math.abs(n)<math.huge,'Nonfinite constant'); constants[i]=string.format('%.17g',n); if n==0 and 1/n<0 then constants[i]='-0.0' end
-        elseif tag==3 then constants[i]=string.format('%q',assert(strings[var()],'Bad string index'))
-        else error('Unsupported constant tag '..tag) end
-    end
-    assert(var()==0,'Nested prototypes unsupported'); var(); var()
-    if u8()~=0 then local gap=u8(); assert(gap<=31,'Bad line gap'); take(count+4*(math.floor((count-1)/2^gap)+1)) end
-    if u8()~=0 then local n=var(); assert(n<=10000,'Debug limit'); for _=1,n do var();var();var();u8() end; n=var();assert(n<=10000,'Debug limit');for _=1,n do var() end end
-    if protoEnd then assert(p<=protoEnd,'Prototype overflow');take(protoEnd-p) end
-    assert(var()==0 and p==#data+1,'Invalid main/trailing bytes')
-    if mode=='inspect' then return Modules.ControlFlow.analyze(ins) end
-    local out,regs={},{}
+    local chunk=Modules.ChunkReader.read(data)
+    if mode=='inspect' or mode=='graph' then return Modules.ChunkReader.inspect(chunk,mode) end
+    local active,expanded={},0
+    local reserved={};for name in ('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export'):gmatch('%S+') do reserved[name]=true end
+    local function emit(q,depth)
+    assert(q and depth<=12 and not active[q.id],'Recursive or deeply nested prototype')
+    assert(q.upvalues==0,'Captured upvalues: use Opcodes or CFG')
+    active[q.id]=true;expanded+=#q.words;assert(expanded<=30000,'Expanded instruction limit')
+    local stack,ins,constants=q.stack,q.words,q.constants
+    local out,regs,parameters={},{},{}
+    for r=0,q.params-1 do regs[r]=true;parameters[#parameters+1]='r'..r end
+    if q.vararg==1 then parameters[#parameters+1]='...' end
     local function read(r) assert(r<stack and regs[r],'Unknown register '..r); return 'r'..r end
     local function write(r,v) assert(r<stack,'Register outside stack'); out[#out+1]=(regs[r] and '' or 'local ')..'r'..r..' = '..v; regs[r]=true end
-    local function k(i) return assert(constants[i+1],'Bad constant index') end
+    local function k(i) return assert(assert(constants[i+1],'Bad constant index').literal,'Unsupported source constant') end
+    local function global(i)
+        local item=assert(constants[i+1],'Bad global constant');local name=item.value
+        assert(name and name:match('^[%a_][%w_]*$') and not reserved[name] and not name:match('^r%d+$') and not name:match('^callResult_%d+_%d+$'),'Unsupported global identifier')
+        return name
+    end
+    local function import(word)
+        local n=bit32.extract(word,30,2);assert(n>=1 and n<=3,'Bad import size')
+        local expr=global(bit32.extract(word,20,10))
+        for j=2,n do local item=assert(constants[bit32.extract(word,(3-j)*10,10)+1],'Bad import key');assert(item.tag==3,'Invalid import key');expr..='['..k(bit32.extract(word,(3-j)*10,10))..']' end
+        return expr
+    end
     local ops={[33]='+',[34]='-',[35]='*',[36]='/',[37]='%',[38]='^',[81]='//'}
     local kop={[39]='+',[40]='-',[41]='*',[42]='/',[43]='%',[44]='^',[82]='//'}
     local pc=1; local ended=false
@@ -1368,8 +1743,34 @@ function Bytecode.decode(data,mode)
         elseif op==4 then write(a,tostring(d>=32768 and d-65536 or d))
         elseif op==5 then write(a,k(d))
         elseif op==6 then write(a,read(b))
+        elseif op==7 then pc+=1;write(a,global(assert(ins[pc],'Missing AUX')))
+        elseif op==12 then pc+=1;write(a,import(assert(ins[pc],'Missing AUX')))
+        elseif op==19 or op==64 then
+            local id
+            if op==19 then id=q.children[d+1] else local cst=assert(constants[d+1],'Invalid closure');assert(cst.tag==6,'Invalid closure constant');id=cst.proto end
+            assert(id~=nil,'Invalid child prototype')
+            local body,args=emit(chunk.prototypes[id+1],depth+1)
+            write(a,'function('..args..')\n    '..body:gsub('\n','\n    ')..'\nend')
+        elseif op==21 then
+            assert(b>=1,'Variable call arguments unsupported')
+            local args={};for j=1,b-1 do args[#args+1]=read(a+j) end
+            local expression=read(a)..'('..table.concat(args,', ')..')'
+            if c==0 then
+                local nextWord=ins[pc+1];assert(nextWord and pc+1==#ins and bit32.band(nextWord,255)==22 and bit32.extract(nextWord,8,8)==a and bit32.extract(nextWord,16,8)==0,'Open call only supported for immediate tail return')
+                out[#out+1]='return '..expression;pc+=1;ended=true
+            elseif c==1 then out[#out+1]=expression
+            elseif c==2 then write(a,expression)
+            else
+                local temps={};assert(a+c-2<stack,'Call results outside stack')
+                for j=1,c-1 do temps[j]='callResult_'..pc..'_'..j end
+                out[#out+1]='local '..table.concat(temps,', ')..' = '..expression
+                for j=1,c-1 do write(a+j-1,temps[j]) end
+            end
+            -- CALL can invalidate registers above its result window. Never read stale values.
+            if c>0 then for j=a+c-1,stack-1 do regs[j]=nil end end
         elseif ops[op] then write(a,read(b)..' '..ops[op]..' '..read(c))
         elseif kop[op] then write(a,read(b)..' '..kop[op]..' ('..k(c)..')')
+        elseif op==71 or op==72 then local literal=k(b);assert(tonumber(literal),'Expected numeric constant');write(a,'('..literal..') '..(op==71 and '-' or '/')..' '..read(c))
         elseif op==13 then write(a,read(b)..'['..read(c)..']')
         elseif op==14 then out[#out+1]=read(b)..'['..read(c)..'] = '..read(a)
         elseif op==15 or op==16 then
@@ -1392,7 +1793,11 @@ function Bytecode.decode(data,mode)
         else error('Unsupported opcode '..op..' at word '..pc) end
         pc+=1
     end
-    assert(ended,'Missing return');return table.concat(out,'\n'),{version=version,instructions=count,constants=nk}
+    assert(ended,'Missing return');active[q.id]=nil;return table.concat(out,'\n'),table.concat(parameters,', ')
+    end
+    local main=chunk.prototypes[chunk.main+1];assert(main.params==0,'Invalid main parameters')
+    local source=emit(main,0);assert(#source<=180000,'Reconstructed source limit')
+    return source,{version=chunk.version,instructions=chunk.instructions,constants=#main.constants,prototypes=#chunk.prototypes,verified=false}
 end
 function Bytecode.hex(text,mode)
     local h=text:gsub('%s','');assert(#h<=524288 and #h%2==0 and not h:find('[^%da-fA-F]'),'Invalid hex')
@@ -1423,12 +1828,19 @@ function P.open(record,player)
     if not source then return nil,reason end
     if type(source)~='string' then return nil,'Source unavailable' end
     if #source>C.MaxSource then return nil,'Source exceeds mobile limit; not truncated.' end
+    if record.object then local ok,context=pcall(Modules.ScriptContext.describe,record.object);if ok then reason=(reason or 'Source ready')..' | '..context end end
     return source,reason or 'Source ready'
 end
 function P.rename(source)
     if #source>C.MaxSource then return source,{changed=0,reason='Mobile limit'} end
     local ok,result,report=pcall(Modules.Renamer.run,source)
     if not ok then return source,{changed=0,reason='Original retained: '..tostring(result)} end
+    local extraOk,extra,evidence=pcall(Modules.BindingHints.run,result)
+    if extraOk and #evidence>0 then
+        result=extra;report.evidence=report.evidence or {};report.renames=report.renames or {}
+        for _,e in ipairs(evidence) do table.insert(report.evidence,e);table.insert(report.renames,e.original..' -> '..e.suggested) end
+        report.changed+=#evidence
+    end
     if result==source then return source,report end
     local original=Modules.SyntaxGuard.check(source)
     local valid,err=Modules.SyntaxGuard.check(result)
@@ -1448,7 +1860,15 @@ for k in ('and break do else elseif end false for function if in local nil not o
 local builtin={}
 for k in ('game workspace script Enum Instance Vector2 Vector3 CFrame Color3 UDim UDim2 math string table task os pairs ipairs print warn error assert require typeof type pcall xpcall tonumber tostring'):gmatch('%S+') do builtin[k]=true end
 local colors={comment='#8B8B8B',string='#ADF195',keyword='#F86D7C',number='#FFC600',builtin='#84D6F7',member='#61A1F1'}
-function H.escape(s) return (s:gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;')) end
+local escapes={['&']='&amp;',['<']='&lt;',['>']='&gt;'}
+function H.escape(s)
+    if not s:find('[&<>]') then return s end
+    return (s:gsub('[&<>]',escapes))
+end
+function H.displayText(s)
+    -- Display only; never modify original source or rename input.
+    return (s:gsub('[%z\1-\8\11-\31\127]',''):gsub('\t','    '))
+end
 function H.lines(source)
     local ok,t=pcall(Modules.Lexer.scan,source)
     local lines,rawLengths={},{}
@@ -1459,9 +1879,10 @@ function H.lines(source)
         while true do
             local stop=text:find('\n',start,true)
             local part=stop and text:sub(start,stop-1) or text:sub(start)
-            part=part:gsub('\t','    '):gsub('\r','')
+            part=H.displayText(part)
             local room=math.max(0,1000-n)
             local visible=part:sub(1,room)
+            if #visible<#part and utf8.len(part)~=nil then while #visible>0 and utf8.len(visible)==nil do visible=visible:sub(1,-2) end end
             if #visible>0 then
                 local escaped=H.escape(visible)
                 pieces[#pieces+1]=color and ('<font color="'..color..'">'..escaped..'</font>') or escaped
@@ -1876,30 +2297,105 @@ end)()
 Modules.VirtualList = (function()
 local V={}
 function V.window(count,offset,height,rowHeight)
-    local first=math.max(1,math.min(count,math.floor(math.max(0,offset)/rowHeight)+1-2))
+    assert(type(rowHeight)=="number" and rowHeight>0 and rowHeight<math.huge,"Invalid row height")
+    if count<=0 then return 1,0 end
+    height=math.max(0,height);offset=math.clamp(offset,0,math.max(0,count*rowHeight-height))
+    local first=math.max(1,math.min(count,math.floor(offset/rowHeight)+1-2))
     local last=math.min(count,math.ceil((offset+height)/rowHeight)+2)
     return first,last
 end
-function V.attach(scroll,rowHeight,make,bind)
-    local items,pool={},{};local width=0;local api={};local queued=false
+function V.attach(scroll,rowHeight,make,bind,recycle)
+    local items,pool={},{};local width=0;local api={};local queued=false;local disposed=false;local connections={}
     local function draw()
-        if not scroll.Parent then return end
+        if disposed or not scroll.Parent then return end
         local first,last=V.window(#items,scroll.CanvasPosition.Y,scroll.AbsoluteWindowSize.Y,rowHeight)
         local count=math.max(0,last-first+1)
         for j=1,count do
             if not pool[j] then pool[j]=make(scroll) end
             local row=pool[j];row.frame.Visible=true;row.frame.Size=width>0 and UDim2.fromOffset(width,rowHeight) or UDim2.new(1,-5,0,rowHeight);row.frame.Position=UDim2.fromOffset(0,(first+j-2)*rowHeight);bind(row,items[first+j-1],first+j-1)
         end
-        for j=count+1,#pool do pool[j].frame.Visible=false end
+        for j=count+1,#pool do local row=pool[j];if row.frame.Visible and recycle then recycle(row) end;row.frame.Visible=false end
     end
-    local function schedule() if queued then return end;queued=true;task.defer(function() queued=false;draw() end) end
-    scroll:GetPropertyChangedSignal('CanvasPosition'):Connect(schedule);scroll:GetPropertyChangedSignal('AbsoluteWindowSize'):Connect(schedule)
-    function api.set(new,reset,newWidth) items=new;width=newWidth or 0;scroll.CanvasSize=UDim2.fromOffset(width,#items*rowHeight);if reset then scroll.CanvasPosition=Vector2.zero end;draw() end
+    local function schedule() if disposed or queued then return end;queued=true;task.defer(function() queued=false;draw() end) end
+    connections[1]=scroll:GetPropertyChangedSignal('CanvasPosition'):Connect(schedule)
+    connections[2]=scroll:GetPropertyChangedSignal('AbsoluteWindowSize'):Connect(schedule)
+    function api.dispose()
+        if disposed then return end;disposed=true
+        for _,c in ipairs(connections) do c:Disconnect() end;table.clear(connections)
+        for _,row in ipairs(pool) do if recycle then recycle(row) end;row.frame:Destroy() end
+        table.clear(pool);items={}
+    end
+    connections[3]=scroll.Destroying:Connect(api.dispose)
+    function api.set(new,reset,newWidth) if disposed then return end;items=new;width=newWidth or 0;scroll.CanvasSize=UDim2.fromOffset(width,#items*rowHeight);if reset then scroll.CanvasPosition=Vector2.zero end;draw() end
+    function api.setRowHeight(height)
+        if disposed then return end
+        assert(type(height)=='number' and height>=12 and height<=80,'Invalid row height')
+        local line=scroll.CanvasPosition.Y/rowHeight;rowHeight=height;scroll.CanvasSize=UDim2.fromOffset(width,#items*rowHeight);scroll.CanvasPosition=Vector2.new(scroll.CanvasPosition.X,line*rowHeight);draw()
+    end
     function api.refresh() draw() end
-    function api.jump(line) scroll.CanvasPosition=Vector2.new(scroll.CanvasPosition.X,math.max(0,(line-1)*rowHeight));draw() end
+    function api.jump(line) if disposed then return end;scroll.CanvasPosition=Vector2.new(scroll.CanvasPosition.X,math.max(0,(line-1)*rowHeight));draw() end
     return api
 end
 return V
+
+end)()
+Modules.EditHistory = (function()
+-- Bounded per-document history; combined budget for past and future snapshots.
+local H={}
+local function integer(n,default,min,max)
+    if type(n)~='number' or n~=n or math.abs(n)==math.huge then n=default end
+    return math.clamp(math.floor(n),min,max)
+end
+function H.new(source,limit,bytes)
+    assert(type(source)=='string')
+    return {current=source,past={},future={},limit=integer(limit,24,1,100),bytes=integer(bytes,2000000,0,20000000)}
+end
+function H.usage(h)
+    local n=0;for _,s in ipairs(h.past) do n+=#s end;for _,s in ipairs(h.future) do n+=#s end
+    return n,#h.past+#h.future
+end
+local function trim(h,preferred,other)
+    local size,count=H.usage(h)
+    while size>h.bytes or count>h.limit do
+        local stack=#other>0 and other or preferred
+        size-=#table.remove(stack,1);count-=1
+    end
+end
+function H.commit(h,text)
+    assert(type(text)=='string')
+    if text==h.current then return false end
+    table.clear(h.future);h.past[#h.past+1]=h.current;h.current=text;trim(h,h.past,h.future);return true
+end
+function H.undo(h)
+    if #h.past==0 then return nil end
+    local target=table.remove(h.past);h.future[#h.future+1]=h.current;h.current=target;trim(h,h.future,h.past);return target
+end
+function H.redo(h)
+    if #h.future==0 then return nil end
+    local target=table.remove(h.future);h.past[#h.past+1]=h.current;h.current=target;trim(h,h.past,h.future);return target
+end
+return H
+
+end)()
+Modules.SourceTransaction = (function()
+-- Explicit compare-and-swap for a developer's own Studio document, never a running script.
+local T={}
+function T.replace(current,expected,proposed)
+    assert(type(current)=='string' and type(expected)=='string' and type(proposed)=='string','Invalid source transaction')
+    assert(current==expected,'Source changed in native editor; reopen and merge manually')
+    assert(#proposed<=180000,'Source exceeds limit')
+    return proposed
+end
+function T.apply(run,service,target,expected,proposed)
+    if not run:IsStudio() or run:IsRunning() then return false,'Stop playtest; Studio edit mode required' end
+    if not target or not target.Parent or not target:IsA('LuaSourceContainer') then return false,'Original script no longer available' end
+    local ok,err=pcall(function()
+        service:UpdateSourceAsync(target,function(current) return T.replace(current,expected,proposed) end)
+    end)
+    if not ok then return false,tostring(err) end
+    return true
+end
+return T
 
 end)()
 Modules.Documents = (function()
@@ -1927,7 +2423,16 @@ function D.close(state,id)
 end
 function D.update(doc,source,limit)
     if #source>limit then return false,'Source exceeds limit' end
-    doc.original=source;doc.result='';doc.report='';doc.page=1;return true
+    doc.history=doc.history or Modules.EditHistory.new(doc.original)
+    Modules.EditHistory.commit(doc.history,source)
+    doc.original=source;doc.result='';doc.report='';doc.page=1;doc.renamedFor=nil;return true
+end
+function D.travel(doc,direction)
+    if not doc.history then return nil end
+    local source=direction=='undo' and Modules.EditHistory.undo(doc.history) or nil
+    if direction=='redo' then source=Modules.EditHistory.redo(doc.history) end
+    if source==nil then return nil end
+    doc.original=source;doc.result='';doc.report='';doc.page=1;doc.renamedFor=nil;return source
 end
 return D
 
@@ -1943,6 +2448,32 @@ function S.find(source,query,after)
     return a,b,lines+1
 end
 return S
+
+end)()
+Modules.FindIndex = (function()
+-- Index one source revision; literal matches and linear line lookup.
+local F={}
+function F.build(source,query,limit)
+    assert(type(source)=='string' and #source<=180000,'Source limit')
+    assert(type(query)=='string','Query must be text')
+    limit=math.clamp(math.floor(limit or 5000),1,10000)
+    local index={matches={},limited=false};if query=='' then return index end
+    local hay,needle=source:lower(),query:lower();local pos,line,nextLine,lineStart=1,1,source:find('\n',1,true),1
+    while pos<=#source do
+        local a,b=hay:find(needle,pos,true);if not a then break end
+        if #index.matches>=limit then index.limited=true;break end
+        while nextLine and nextLine<a do line+=1;lineStart=nextLine+1;nextLine=source:find('\n',lineStart,true) end
+        index.matches[#index.matches+1]={first=a,last=b,line=line,column=a-lineStart+1};pos=b+1
+    end
+    return index
+end
+function F.step(index,current,direction)
+    local n=#index.matches;if n==0 then return nil,0 end
+    local i
+    if current==0 then i=direction==-1 and n or 1 else i=(current-1+(direction==-1 and -1 or 1))%n+1 end
+    return index.matches[i],i
+end
+return F
 
 end)()
 Modules.Outline = (function()
@@ -2089,13 +2620,64 @@ end
 return M
 
 end)()
+Modules.Disclosure = (function()
+-- Font-independent, texture-independent classic disclosure triangle.
+local D={}
+function D.geometry(open)
+    local rows={}
+    if open then
+        for i=0,4 do rows[#rows+1]={x=2+i,y=4+i,w=9-2*i,h=1} end
+    else
+        for i=0,8 do rows[#rows+1]={x=3,y=2+i,w=9-2*math.abs(i-4),h=1} end
+    end
+    return rows
+end
+function D.attach(button)
+    local parts={}
+    button.Text='';button.AutoButtonColor=false
+    for i=1,9 do
+        local f=Modules.Widgets.frame(button,UDim2.fromOffset(1,1),UDim2.new(),Color3.new(1,1,1))
+        f.ZIndex=button.ZIndex+1;f.Active=false;f.Visible=false;parts[i]=f
+    end
+    return function(visible,open,color)
+        local geometry=D.geometry(open)
+        for i,f in ipairs(parts) do
+            local r=geometry[i];f.Visible=visible and r~=nil
+            if r then
+                f.Position=UDim2.new(0,r.x,0.5,r.y-6)
+                f.Size=UDim2.fromOffset(r.w,r.h);f.BackgroundColor3=color
+            end
+        end
+    end
+end
+return D
+
+end)()
+Modules.PropertyTransaction = (function()
+-- Compare-and-swap for explicitly edited own Studio project properties.
+local P={}
+function P.apply(run,obj,record,value)
+    if not run:IsStudio() or run:IsRunning() then return false,'Studio edit mode required' end
+    if not obj or not obj.Parent or not record or not record.writable or record.name=='Parent' then return false,'Property unavailable or read-only' end
+    local ok,err=pcall(function()
+        local current
+        if record.attribute then current=obj:GetAttribute(record.name) else current=obj[record.name] end
+        assert(current==record.value,'Property changed since selection; refresh and retry')
+        if record.attribute then obj:SetAttribute(record.name,value) else obj[record.name]=value end
+    end)
+    if not ok then return false,tostring(err) end
+    return true
+end
+return P
+
+end)()
 Modules.PropertiesPanel = (function()
 local P={}
 function P.create(ctx,panel)
     local W,C=Modules.Widgets,ctx.C;local selected;local collapsed={};local rows={}
     local header=W.frame(panel,UDim2.new(1,0,0,24),UDim2.new(),C.surface)
     local head=W.label(header,'Properties',UDim2.new(1,-100,1,0),UDim2.new(),C);head.TextXAlignment=Enum.TextXAlignment.Center;head.TextSize=14
-    W.button(header,'⌄',UDim2.fromOffset(24,24),UDim2.new(1,-96,0,0),C,function() ctx.menu() end).BackgroundTransparency=1
+    local menuArrow=W.button(header,'',UDim2.fromOffset(24,24),UDim2.new(1,-96,0,0),C,function() ctx.menu() end);menuArrow.BackgroundTransparency=1;Modules.Disclosure.attach(menuArrow)(true,true,C.text)
     W.button(header,'□',UDim2.fromOffset(24,24),UDim2.new(1,-72,0,0),C,function() ctx.toggleFocus('Properties') end).BackgroundTransparency=1
     local title=W.label(panel,'No selection',UDim2.new(1,-8,0,20),UDim2.fromOffset(4,24),C);title.TextColor3=C.muted
     local filter=W.input(panel,UDim2.new(1,-8,0,24),UDim2.fromOffset(4,44),C,'Filter Properties')
@@ -2106,12 +2688,12 @@ function P.create(ctx,panel)
         row.label=W.label(row.frame,'',UDim2.new(.49,-4,1,0),UDim2.fromOffset(4,0),C)
         row.value=W.label(row.frame,'',UDim2.new(.51,-4,1,0),UDim2.new(.49,4,0,0),C)
         row.label.TextSize=14;row.value.TextSize=14;row.value.TextColor3=C.muted
-        row.toggle=W.button(row.frame,'',UDim2.fromScale(1,1),UDim2.new(),C,function() local r=row.record;if r and r.header then collapsed[r.category]=not collapsed[r.category];render() end end);row.toggle.TextXAlignment=Enum.TextXAlignment.Left;row.toggle.TextSize=14
+        row.toggle=W.button(row.frame,'',UDim2.fromScale(1,1),UDim2.new(),C,function() local r=row.record;if r and r.header then collapsed[r.category]=not collapsed[r.category];render() end end);row.toggle.TextXAlignment=Enum.TextXAlignment.Left;row.toggle.TextSize=14;row.drawArrow=Modules.Disclosure.attach(row.toggle);row.toggle.TextXAlignment=Enum.TextXAlignment.Left
         row.edit=W.input(row.frame,UDim2.new(.51,-4,1,-2),UDim2.new(.49,4,0,1),C,'Value');row.edit.TextSize=15
         row.edit.FocusLost:Connect(function(enter)
-            local r=row.record;if not enter or not r or r.header or not ctx.studio or not selected or row.boundObject~=selected then return end
+            local r=row.record;if not enter or not r or r.header or not ctx.studio or game:GetService('RunService'):IsRunning() or not selected or row.boundObject~=selected then return end
             local ok,v=Modules.ValueParser.parse(row.edit.Text,r.value);if not ok then ctx.status(v);refresh();return end
-            local success,err=pcall(function() if r.attribute then selected:SetAttribute(r.name,v) else selected[r.name]=v end end)
+            local success,err=Modules.PropertyTransaction.apply(game:GetService('RunService'),selected,r,v)
             ctx.status(success and ('Updated '..r.name) or tostring(err));refresh()
         end)
         return row
@@ -2119,11 +2701,11 @@ function P.create(ctx,panel)
         if row.edit:IsFocused() then if row.record==r then return end;row.record=nil;row.edit:ReleaseFocus(false) end
         row.record=r;row.boundObject=selected;row.frame.BackgroundColor3=i%2==0 and C.panel or C.bg
         row.toggle.Visible=r.header==true;row.label.Visible=not r.header;row.value.Visible=false;row.edit.Visible=false
-        if r.header then row.toggle.Text='  '..(collapsed[r.category] and '▸ ' or '▾ ')..r.category;return end
+        if r.header then row.toggle.Text='     '..r.category;row.drawArrow(true,not collapsed[r.category],C.text);return end
         row.label.Text=r.name;local text=Modules.PropertyCatalog.format(r.value)
-        local editable=ctx.studio and r.writable and r.name~='Parent' and Modules.ValueParser.supports(r.value)
+        local editable=ctx.studio and not game:GetService('RunService'):IsRunning() and r.writable and r.name~='Parent' and Modules.ValueParser.supports(r.value)
         row.edit.Visible=editable;row.value.Visible=not editable;row.edit.Text=text;row.value.Text=text
-    end)
+    end,function(row) row.record=nil;row.boundObject=nil;if row.edit:IsFocused() then row.edit:ReleaseFocus(false) end end)
     render=function(reset)
         local visible,last={},nil;local q=filter.Text:lower()
         for _,r in ipairs(rows) do if q=='' or (r.name..' '..r.category):lower():find(q,1,true) then
@@ -2136,29 +2718,71 @@ function P.create(ctx,panel)
     W.button(panel,'3D',UDim2.fromOffset(24,24),UDim2.new(1,-48,0,0),C,function() Modules.ModelPreview.show(ctx,selected) end)
     W.button(panel,'↻',UDim2.fromOffset(24,24),UDim2.new(1,-24,0,0),C,refresh)
     filter:GetPropertyChangedSignal('Text'):Connect(function() render(true) end)
-    local conn;local queued=false
-    local function disconnect() if conn then conn:Disconnect();conn=nil end end
-    panel.Destroying:Connect(disconnect)
+    local connections={};local generation=0;local queued=false;local alive=true
+    local function disconnect()
+        generation+=1;queued=false
+        for _,c in ipairs(connections) do c:Disconnect() end;table.clear(connections)
+    end
+    panel.Destroying:Connect(function() alive=false;disconnect() end)
     return {show=function(obj)
+        if not alive then return end
         disconnect();selected=obj;refresh();scroll.CanvasPosition=Vector2.zero
-        if selected then conn=selected.Changed:Connect(function()
-            if queued then return end;queued=true
-            task.delay(.4,function() queued=false;if not panel.Parent or not selected then return end
-                local focused=game:GetService('UserInputService'):GetFocusedTextBox()
-                if focused and focused:IsDescendantOf(scroll) then return end
-                refresh()
-            end)
-        end) end
+        if selected then
+            local captured=selected;local revision=generation
+            local function schedule()
+                if queued or not alive or revision~=generation then return end;queued=true
+                task.delay(.4,function()
+                    if not alive or revision~=generation or captured~=selected then return end
+                    queued=false;if not panel.Parent then return end
+                    local focused=game:GetService('UserInputService'):GetFocusedTextBox()
+                    if focused and focused:IsDescendantOf(scroll) then return end
+                    refresh()
+                end)
+            end
+            connections[1]=selected.Changed:Connect(schedule)
+            connections[2]=selected.AttributeChanged:Connect(schedule)
+            connections[3]=selected.AncestryChanged:Connect(schedule)
+        end
     end}
 end
 return P
+
+end)()
+Modules.ContextMenu = (function()
+local M={}
+function M.geometry(w,h,x,y,count)
+    local width=math.max(1,math.min(224,w));local height=math.max(1,math.min(h,28+count*28))
+    return math.clamp(x,0,math.max(0,w-width)),math.clamp(y,0,math.max(0,h-height)),width,height
+end
+function M.invoke(action)
+    if type(action)~='table' or type(action.run)~='function' then return false,'Action unavailable' end
+    return pcall(action.run)
+end
+function M.open(ctx,point,title,actions)
+    local W,C=Modules.Widgets,ctx.C
+    local old=ctx.main:FindFirstChild('ExpContextMenu');if old then old:Destroy() end
+    local overlay=W.new('TextButton',ctx.main,{Name='ExpContextMenu',Text='',AutoButtonColor=false,BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=48})
+    overlay.Activated:Connect(function() overlay:Destroy() end)
+    local origin=ctx.main.AbsolutePosition;local size=ctx.main.AbsoluteSize
+    local x,y,w,h=M.geometry(size.X,size.Y,point.X-origin.X,point.Y-origin.Y,#actions)
+    local frame=W.frame(overlay,UDim2.fromOffset(w,h),UDim2.fromOffset(x,y),C.surface);frame.ZIndex=49;frame.Active=true
+    W.new('UIStroke',frame,{Color=C.outline,Thickness=1})
+    local header=W.label(frame,'  '..title,UDim2.new(1,-28,0,28),UDim2.new(),C);header.ZIndex=50;header.TextSize=14
+    W.button(frame,'X',UDim2.fromOffset(26,27),UDim2.new(1,-26,0,0),C,function() overlay:Destroy() end).ZIndex=51
+    local list=W.scroll(frame,UDim2.new(1,0,1,-28),UDim2.fromOffset(0,28),C);list.ZIndex=50;list.ScrollingDirection=Enum.ScrollingDirection.Y;list.CanvasSize=UDim2.fromOffset(0,#actions*28)
+    for i,a in ipairs(actions) do
+        local b=W.button(list,'  '..a.name,UDim2.new(1,-3,0,27),UDim2.fromOffset(0,(i-1)*28),C,function() overlay:Destroy();local ok,err=M.invoke(a);if not ok then ctx.status("Action failed: "..tostring(err)) end end);b.ZIndex=51;b.TextSize=15;b.TextXAlignment=Enum.TextXAlignment.Left
+    end
+end
+return M
 
 end)()
 Modules.ExplorerPanel = (function()
 local E={}
 function E.create(ctx,panel)
     local W,C=Modules.Widgets,ctx.C;local M=Modules.ClassicMetrics
-    local records,expanded,stars={}, {},setmetatable({},{__mode='k'})
+    local records,expanded,stars={},setmetatable({},{__mode='k'}),setmetatable({},{__mode='k'})
+    local hierarchy=true;local shown,ancestors={},{}
     local chosen,scanning,mode,showSystem,filter,fi=nil,false,'Project',false,'All',1
     local filters={'All','Scripts','LocalScript','ModuleScript','Stars'}
     local header=W.frame(panel,UDim2.new(1,0,0,M.header),UDim2.new(),C.surface)
@@ -2166,53 +2790,102 @@ function E.create(ctx,panel)
     local function action(text,x,fn)
         local b=W.button(header,text,UDim2.fromOffset(24,M.header),UDim2.new(1,x,0,0),C,fn);b.BackgroundTransparency=1;b.TextSize=15;return b
     end
-    action('⌄',-72,function() ctx.menu() end)
-    action('□',-48,function() ctx.toggleFocus('Explorer') end)
-    action('×',-24,function() ctx.hide() end)
+    local menuButton=action('',-72,function() ctx.menu() end);Modules.Disclosure.attach(menuButton)(true,true,C.text)
+    action('[]',-48,function() ctx.toggleFocus('Explorer') end)
+    action('X',-24,function() ctx.hide() end)
     local searchbar=W.frame(panel,UDim2.new(1,0,0,M.search),UDim2.fromOffset(0,M.header),C.bg)
-    local filterBtn=W.button(searchbar,'≡',UDim2.fromOffset(25,M.search),UDim2.new(),C,function() ctx.menu() end);filterBtn.BackgroundTransparency=1;filterBtn.TextSize=15
-    local search=W.input(searchbar,UDim2.new(1,-27,1,-2),UDim2.fromOffset(25,1),C,'Filter workspace');search.TextXAlignment=Enum.TextXAlignment.Left;search.TextSize=M.font
+    local filterBtn=W.button(searchbar,'=',UDim2.fromOffset(25,M.search),UDim2.new(),C,function() ctx.menu() end);filterBtn.BackgroundTransparency=1;filterBtn.TextSize=15
+    local search=W.input(searchbar,UDim2.new(1,-27,1,-2),UDim2.fromOffset(25,1),C,'Filter workspace (name: / class:)');search.TextXAlignment=Enum.TextXAlignment.Left;search.TextSize=M.font
     W.frame(panel,UDim2.new(1,0,0,1),UDim2.fromOffset(0,M.header+M.search),C.outline)
     local list=W.scroll(panel,UDim2.new(1,0,1,-M.header-M.search-1),UDim2.fromOffset(0,M.header+M.search+1),C);list.ScrollingDirection=Enum.ScrollingDirection.XY;list.ScrollBarThickness=4
-    local render,scan;local tapObj,tapTime
+    local render,scan;local tapObj,tapTime;local refreshQueued=false;local rootConnections={};local live=false;local pendingScan=false
+    local function disconnectRoots() for _,c in ipairs(rootConnections) do c:Disconnect() end;table.clear(rootConnections) end
+    panel.Destroying:Connect(disconnectRoots)
+    local suppressObj,suppressTime
+    local function openContext(row,position)
+        local r=row.record;if not r or not r.object.Parent or not row.frame.Visible then return end
+        local object=r.object;chosen=object;suppressObj=object;suppressTime=os.clock();tapObj=nil
+        local function valid(fn) return function() if object.Parent then fn() else ctx.status('Object is no longer available') end end end
+        local actions={
+            {name=object:IsA('LuaSourceContainer') and 'Open script' or 'Properties',run=valid(function() ctx.select(r,true) end)},
+            {name='Properties',run=valid(function() ctx.select(r,false);ctx.go('Properties') end)},
+            {name=stars[object] and 'Remove favorite' or 'Add favorite',run=valid(function() stars[object]=not stars[object];render() end)},
+            {name='Show full path',run=valid(function() ctx.status(object:GetFullName()) end)},
+            {name='Refresh Explorer',run=function() scan() end},
+        }
+        if r.hasChildren and search.Text=='' and filter=='All' then table.insert(actions,2,{name=expanded[object] and 'Collapse' or 'Expand',run=valid(function() expanded[object]=not expanded[object];render() end)}) end
+        render();Modules.ContextMenu.open(ctx,position,r.name,actions)
+    end
     local virtual=Modules.VirtualList.attach(list,M.row,function(parent)
         local row={};row.frame=W.frame(parent,UDim2.new(1,-5,0,M.row),UDim2.new(),C.bg)
-        row.arrow=W.button(row.frame,'',UDim2.fromOffset(18,M.row),UDim2.new(),C,function() local r=row.record;if r and r.hasChildren then expanded[r.object]=not expanded[r.object];render() end end);row.arrow.BackgroundTransparency=1;row.arrow.TextSize=13
+        row.arrow=W.button(row.frame,'',UDim2.fromOffset(18,M.row),UDim2.new(),C,function() local r=row.record;if r and r.hasChildren then expanded[r.object]=not expanded[r.object];render() end end);row.arrow.BackgroundTransparency=1;row.arrow.ZIndex=4;row.drawArrow=Modules.Disclosure.attach(row.arrow)
         row.icon=W.new('ImageLabel',row.frame,{Size=UDim2.fromOffset(M.icon,M.icon),BackgroundTransparency=1,ZIndex=3})
         row.fallback=W.label(row.frame,'',UDim2.fromOffset(M.icon,M.row),UDim2.new(),C);row.fallback.TextSize=14;row.fallback.ZIndex=2
         row.name=W.button(row.frame,'',UDim2.new(),UDim2.new(),C,function()
             local r=row.record;if not r or not r.object.Parent then return end
-            local now=os.clock();local double=tapObj==r.object and now-(tapTime or 0)<.45;tapObj=r.object;tapTime=now;chosen=r.object;ctx.select(r,double);render()
+            local now=os.clock();if suppressObj==r.object and now-(suppressTime or 0)<1 then return end;local double=tapObj==r.object and now-(tapTime or 0)<.45;tapObj=r.object;tapTime=now;chosen=r.object;ctx.select(r,double);render()
         end);row.name.TextXAlignment=Enum.TextXAlignment.Left;row.name.BackgroundTransparency=1;row.name.TextSize=M.font;row.name.TextTruncate=Enum.TextTruncate.AtEnd
+        row.name.InputBegan:Connect(function(input)
+            if input.UserInputType==Enum.UserInputType.MouseButton2 then openContext(row,input.Position) elseif input.UserInputType==Enum.UserInputType.Touch then row.touchRecord=row.record and row.record.object end
+        end)
+        row.name.TouchLongPress:Connect(function(positions,state)
+            if state==Enum.UserInputState.Begin and #positions>0 and row.frame.Visible and row.record and row.touchRecord==row.record.object then
+                openContext(row,positions[1])
+            end
+        end)
         return row
     end,function(row,r)
-        row.record=r;local a,b,c=M.tree(r.depth,search.Text~='' or filter~='All')
+        row.record=r;local a,b,c=M.tree(r.depth,not hierarchy and (search.Text~='' or filter~='All'))
         row.frame.BackgroundColor3=chosen==r.object and C.accent or C.bg
-        row.arrow.Position=UDim2.fromOffset(a,0);row.arrow.Text=r.hasChildren and (expanded[r.object] and '▾' or '▸') or ''
+        row.arrow.Position=UDim2.fromOffset(a,0);local canExpand=r.hasChildren and search.Text=='' and filter=='All';row.arrow.Visible=canExpand;row.drawArrow(canExpand,expanded[r.object]==true,chosen==r.object and C.text or C.muted)
         row.icon.Position=UDim2.fromOffset(b,3);row.fallback.Position=UDim2.fromOffset(b,0);Modules.Icons.apply(row.icon,row.fallback,r.class,ctx.studio)
-        row.name.Position=UDim2.fromOffset(c,0);row.name.Size=UDim2.new(1,-c-3,1,0);row.name.Text=(stars[r.object] and '★ ' or '')..r.name
-    end)
+        row.name.Position=UDim2.fromOffset(c,0);row.name.Size=UDim2.new(1,-c-3,1,0);row.name.Text=(stars[r.object] and '★ ' or '')..r.name;row.name.TextColor3=ancestors[r.object] and chosen~=r.object and C.muted or C.text
+    end,function(row) row.record=nil;row.touchRecord=nil end)
     render=function(reset)
-        local rows=Modules.Tree.visible(records,expanded,search.Text,filter,stars);local width=math.max(1,list.AbsoluteWindowSize.X-5)
-        for _,r in ipairs(rows) do local _,_,x=M.tree(r.depth,search.Text~='' or filter~='All');width=math.max(width,x+math.min(#r.name,200)*8+14) end
-        virtual.set(rows,reset,width);ctx.status(string.format('%s · %s · %d / %d',mode,filter,#rows,#records))
+        local anchor,remainder=Modules.Tree.anchor(shown,list.CanvasPosition.Y,M.row)
+        local rows,queryError=Modules.Tree.visible(records,expanded,search.Text,filter,stars);local width=math.max(1,list.AbsoluteWindowSize.X-5)
+        local matching=#rows;ancestors={}
+        local searching=search.Text~='' or filter~='All'
+        if hierarchy and searching and not queryError then rows,ancestors=Modules.Tree.contextRows(records,rows) end
+        for _,r in ipairs(rows) do local _,_,x=M.tree(r.depth,not hierarchy and searching);width=math.max(width,x+math.min(#r.name,200)*8+14) end
+        local oldY=list.CanvasPosition.Y;shown=rows
+        virtual.set(rows,reset,width)
+        if not reset then
+            local y=Modules.Tree.restoreAnchor(rows,anchor,remainder,M.row,oldY)
+            list.CanvasPosition=Vector2.new(list.CanvasPosition.X,math.clamp(y,0,math.max(0,#rows*M.row-list.AbsoluteWindowSize.Y)))
+        end
+        if queryError then ctx.status(queryError);return end;ctx.status(string.format('%s · %s · %d matches / %d rows',mode,filter,matching,#rows))
     end
-    scan=function()
-        if scanning then return end;scanning=true;ctx.status('Scanning project…')
+    scan=function(reset)
+        if not panel.Parent or not ctx.gui.Parent then return end
+        if scanning then pendingScan=true;return end;scanning=true;ctx.status('Scanning project…')
         task.spawn(function()
-            local roots=Modules.Roots.get(ctx.studio,mode);local ok,items,limited=pcall(Modules.Tree.collect,roots,function() return ctx.gui.Parent~=nil end,function(n) ctx.status('Scanned '..n) end,showSystem)
+            local roots={};local ok,items,limited=pcall(function() roots=Modules.Roots.get(ctx.studio,mode);return Modules.Tree.collect(roots,function() return ctx.gui.Parent~=nil end,function(n) ctx.status('Scanned '..n) end,showSystem) end)
             scanning=false;if not ctx.gui.Parent then return end
-            if not ok then ctx.status(items);return end
-            records=items;render(true)
+            if not ok then ctx.status(items);pendingScan=false;return end
+            records=items;render(reset==true)
+            disconnectRoots()
+            if live then
+                local function scheduleRefresh()
+                    if refreshQueued then return end;refreshQueued=true
+                    task.delay(1.5,function() refreshQueued=false;if panel.Parent and live then scan() end end)
+                end
+                for _,root in ipairs(roots) do
+                    rootConnections[#rootConnections+1]=root.DescendantAdded:Connect(scheduleRefresh)
+                    rootConnections[#rootConnections+1]=root.DescendantRemoving:Connect(scheduleRefresh)
+                end
+            end
             ctx.status(#roots==0 and 'No authorized project roots' or (#records..' objects'..(limited and ' (limit)' or '')))
+            if pendingScan then pendingScan=false;task.defer(scan) end
         end)
     end
     local token=0;search:GetPropertyChangedSignal('Text'):Connect(function() token+=1;local n=token;task.delay(.18,function() if ctx.gui.Parent and n==token then render(true) end end) end)
     list:GetPropertyChangedSignal('AbsoluteWindowSize'):Connect(function() if list.Parent then render() end end)
-    return {scan=scan,render=render,open=function() for _,r in ipairs(records) do if r.object==chosen then ctx.select(r,true);break end end end,
+    return {scan=scan,render=render,toggleLive=function() live=not live;if not live then disconnectRoots() end;ctx.status(live and 'Live refresh on' or 'Live refresh off');scan() end,open=function() for _,r in ipairs(records) do if r.object==chosen then ctx.select(r,true);break end end end,
         cycleFilter=function() fi=fi%#filters+1;filter=filters[fi];render(true) end,
-        switchMode=function() if scanning then return end;mode=mode=='Project' and 'Runtime' or 'Project';chosen=nil;scan() end,
+        switchMode=function() if scanning then return end;mode=mode=='Project' and 'Runtime' or 'Project';chosen=nil;scan(true) end,
         toggleSystem=function() if scanning then return end;showSystem=not showSystem;scan() end,
+        toggleHierarchy=function() hierarchy=not hierarchy;render(true);ctx.status(hierarchy and 'Search: hierarchy' or 'Search: flat') end,
         star=function() if chosen then stars[chosen]=not stars[chosen];render() end end}
 end
 return E
@@ -2239,14 +2912,14 @@ function S.create(ctx,parent)
     local api={scroll=scroll}
     function api.set(source,reset)
         raw=source;highlighted,widths=Modules.Highlighter.lines(source);rows=highlighted;selected=nil;baseWidth=0
-        for _,w in ipairs(widths) do baseWidth=math.max(baseWidth,math.min(1002,w)*9+80) end
+        for _,w in ipairs(widths) do baseWidth=math.max(baseWidth,math.min(1002,w)*math.ceil(fontSize*.67)+80) end
         dimensions(reset)
     end
     function api.jump(line)
         line=math.clamp(math.floor(tonumber(line) or 1),1,math.max(1,#rows));selected=line;virtual.jump(line);return line
     end
     function api.zoom(delta)
-        fontSize=math.clamp(fontSize+delta,11,18);baseWidth=0
+        fontSize=math.clamp(fontSize+delta,11,24);lineHeight=fontSize+5;virtual.setRowHeight(lineHeight);baseWidth=0
         for _,w in ipairs(widths) do baseWidth=math.max(baseWidth,math.min(1002,w)*math.ceil(fontSize*.67)+80) end
         dimensions(false)
     end
@@ -2260,29 +2933,606 @@ end
 return S
 
 end)()
+Modules.SourceMetrics = (function()
+local A={}
+function A.inspect(source)
+    local tokens=Modules.Lexer.scan(source)
+    local result={bytes=#source,lines=1,functions=0,branches=0,loops=0,locals=0,comments=0,identifiers=0}
+    local _,count=source:gsub('\n','');result.lines+=count
+    for _,t in ipairs(tokens) do
+        if t.kind=='comment' then result.comments+=1 elseif t.kind=='id' then
+            result.identifiers+=1
+            if t.text=='function' then result.functions+=1 elseif t.text=='if' or t.text=='elseif' then result.branches+=1 elseif t.text=='for' or t.text=='while' or t.text=='repeat' then result.loops+=1 elseif t.text=='local' then result.locals+=1 end
+        end
+    end
+    return result
+end
+function A.describe(source)
+    local r=A.inspect(source);local lines={'-- Lexical counts (not execution or a security proof).'}
+    for _,k in ipairs({'bytes','lines','functions','branches','loops','locals','comments','identifiers'}) do lines[#lines+1]=k..': '..r[k] end
+    return table.concat(lines,'\n')
+end
+return A
+
+end)()
+Modules.BehaviorModel = (function()
+-- Explicitly authored state-machine specification for recovering your own lost logic.
+-- Does not inspect live events, remotes, other games, or generate executable server code.
+local B={}
+local function label(s) return type(s)=='string' and #s>0 and #s<=80 and not s:find('[%c]') end
+function B.validate(spec)
+    assert(type(spec)=='table' and type(spec.states)=='table' and type(spec.transitions)=='table','Expected states and transitions arrays')
+    assert(#spec.states>0 and #spec.states<=100 and #spec.transitions<=500,'Specification limits')
+    local known,map={},{}
+    for _,s in ipairs(spec.states) do assert(label(s) and not known[s],'Invalid or duplicate state');known[s]=true;map[s]={} end
+    assert(known[spec.initial],'Initial state missing')
+    for _,t in ipairs(spec.transitions) do
+        assert(type(t)=='table' and known[t.from] and known[t.to] and label(t.event),'Invalid transition')
+        assert(not map[t.from][t.event],'Ambiguous transition');map[t.from][t.event]=t.to
+    end
+    local seen={[spec.initial]=true};local q={spec.initial}
+    while #q>0 do local s=table.remove(q);for _,nextState in pairs(map[s]) do if not seen[nextState] then seen[nextState]=true;q[#q+1]=nextState end end end
+    local unreachable={};for _,s in ipairs(spec.states) do if not seen[s] then unreachable[#unreachable+1]=s end end
+    return {initial=spec.initial,map=map,unreachable=unreachable}
+end
+function B.simulate(model,events)
+    assert(type(events)=='table' and #events<=1000,'Event limit');local state=model.initial;local trace={state}
+    for _,event in ipairs(events) do assert(label(event),'Invalid event');state=model.map[state][event] or state;trace[#trace+1]=state end
+    return trace
+end
+function B.describe(spec)
+    local model=B.validate(spec);local out={'-- User-authored behavior model; hypothesis, not recovered server source.','Initial: '..model.initial}
+    for _,t in ipairs(spec.transitions) do out[#out+1]=t.from..' -- '..t.event..' --> '..t.to end
+    out[#out+1]='Unreachable states: '..(#model.unreachable>0 and table.concat(model.unreachable,', ') or 'none')
+    return table.concat(out,'\n')
+end
+return B
+
+end)()
+Modules.TraceStatistics = (function()
+-- Descriptive timing statistics of supplied test observations, not hidden logic.
+local T={}
+function T.summarize(values)
+    if #values==0 then return nil end
+    local v=table.clone(values);table.sort(v);local mean,m2=0,0
+    for i,x in ipairs(v) do local delta=x-mean;mean+=delta/i;m2+=delta*(x-mean) end
+    local function q(p) local k=1+(#v-1)*p;local lo=math.floor(k);return v[lo]+(v[math.ceil(k)]-v[lo])*(k-lo) end
+    return {count=#v,mean=mean,median=q(.5),p10=q(.1),p90=q(.9),stddev=math.sqrt(math.max(0,m2/#v))}
+end
+return T
+
+end)()
+Modules.TraceVerifier = (function()
+-- Passive inference over explicitly supplied, authorized synthetic/test traces.
+-- No discovery of scripts, interception, automatic actions, or network calls.
+local V={}
+local MAX=4096
+local function label(s)
+    return type(s)=='string' and #s>=1 and #s<=80 and not s:find('[%c]') and utf8.len(s)~=nil
+end
+local function finite(n) return type(n)=='number' and n==n and math.abs(n)<math.huge end
+local function validate(rows)
+    assert(type(rows)=='table' and #rows<=MAX,'Expected up to 4096 observations')
+    local count=0
+    for k in pairs(rows) do assert(type(k)=='number' and k%1==0 and k>=1 and k<=#rows,'Expected dense observation array');count+=1 end
+    assert(count==#rows,'Expected dense observation array')
+    for i,r in ipairs(rows) do
+        assert(type(r)=='table' and label(r.before) and label(r.event) and label(r.after),'Invalid observation '..i)
+        assert(r.seconds==nil or (finite(r.seconds) and r.seconds>=0 and r.seconds<=86400),'Invalid duration '..i)
+    end
+    return rows
+end
+local function keys(t)
+    local out={};for k in pairs(t) do out[#out+1]=k end;table.sort(out);return out
+end
+function V.learn(rows,minSupport)
+    validate(rows);assert(#rows>0,'No training observations')
+    minSupport=minSupport or 2;assert(finite(minSupport) and minSupport%1==0 and minSupport>=1 and minSupport<=MAX,'Invalid minimum support')
+    local model={states={},transitions={},index={},observations=#rows,accepted=0,ambiguous=0,insufficient=0,minSupport=minSupport}
+    local groups={}
+    for _,r in ipairs(rows) do
+        model.states[r.before]=true;model.states[r.after]=true
+        groups[r.before]=groups[r.before] or {};local events=groups[r.before]
+        events[r.event]=events[r.event] or {count=0,targets={},timed=0,durations={}};local g=events[r.event]
+        g.count+=1;g.targets[r.after]=(g.targets[r.after] or 0)+1
+        if r.seconds~=nil then g.timed+=1;g.durations[#g.durations+1]=r.seconds;g.min=math.min(g.min or r.seconds,r.seconds);g.max=math.max(g.max or r.seconds,r.seconds) end
+    end
+    for _,state in ipairs(keys(groups)) do
+        for _,event in ipairs(keys(groups[state])) do
+            local g=groups[state][event];local targets=keys(g.targets)
+            local edge={before=state,event=event,support=g.count,targets=g.targets,timed=g.timed,minSeconds=g.min,maxSeconds=g.max,timing=Modules.TraceStatistics.summarize(g.durations)}
+            if #targets>1 then edge.status='ambiguous';model.ambiguous+=1
+            elseif g.count<minSupport then edge.status='insufficient';model.insufficient+=1
+            else edge.status='accepted';edge.after=targets[1];model.accepted+=1 end
+            model.transitions[#model.transitions+1]=edge
+            model.index[state]=model.index[state] or {};model.index[state][event]=edge
+        end
+    end
+    return model
+end
+function V.predict(model,state,event)
+    local edges=model.index[state];local edge=edges and edges[event]
+    if edge then return edge.after,edge.status end
+    return nil,'unknown'
+end
+function V.verify(model,rows)
+    validate(rows)
+    local report={total=#rows,correct=0,incorrect=0,unknown=0,ambiguous=0,insufficient=0,examples={}}
+    for i,r in ipairs(rows) do
+        local predicted,status=V.predict(model,r.before,r.event)
+        if status=='accepted' then
+            if predicted==r.after then report.correct+=1 else report.incorrect+=1;status='incorrect' end
+        else report[status]+=1 end
+        if predicted~=r.after and #report.examples<20 then report.examples[#report.examples+1]={index=i,expected=r.after,predicted=predicted,status=status} end
+    end
+    report.coverage=report.total>0 and (report.correct+report.incorrect)/report.total or nil
+    local evaluated=report.correct+report.incorrect
+    report.accuracy=evaluated>0 and report.correct/evaluated or nil
+    return report
+end
+function V.generate(model)
+    local lines={'-- Exp++ V12: inferred TEST model; NOT recovered source.', '-- Pure state transition function. No Roblox side effects.','local transitions = {'}
+    local previous=nil
+    for _,e in ipairs(model.transitions) do
+        if e.status=='accepted' then
+            if e.before~=previous then
+                if previous then lines[#lines+1]='    },' end
+                lines[#lines+1]='    ['..string.format('%q',e.before)..'] = {';previous=e.before
+            end
+            lines[#lines+1]='        ['..string.format('%q',e.event)..'] = '..string.format('%q',e.after)..', -- '..e.support..' observations'
+        end
+    end
+    if previous then lines[#lines+1]='    },' end
+    lines[#lines+1]='}'
+    lines[#lines+1]='return function(state, event)'
+    lines[#lines+1]='    local events = transitions[state]'
+    lines[#lines+1]='    if events and events[event] ~= nil then return events[event], true end'
+    lines[#lines+1]='    return nil, false -- Unknown; do not invent a transition.'
+    lines[#lines+1]='end'
+    return table.concat(lines,'\n')
+end
+function V.describe(model,report)
+    local out={string.format('Training: %d observations | %d accepted | %d ambiguous | %d insufficient',model.observations,model.accepted,model.ambiguous,model.insufficient)}
+    if report then
+        out[#out+1]=string.format('Validation: %d | correct %d | wrong %d | unknown %d | ambiguous %d | insufficient %d',report.total,report.correct,report.incorrect,report.unknown,report.ambiguous,report.insufficient)
+        out[#out+1]='Coverage: '..(report.coverage and string.format('%.1f%%',report.coverage*100) or 'N/A')..' | accuracy on predictions: '..(report.accuracy and string.format('%.1f%%',report.accuracy*100) or 'N/A')
+    end
+    for _,e in ipairs(model.transitions) do
+        local candidates={};for _,target in ipairs(keys(e.targets)) do candidates[#candidates+1]=target..' ('..e.targets[target]..')' end
+        local timing=e.timed>0 and string.format(' | observed %.3f–%.3fs (%d)',e.minSeconds,e.maxSeconds,e.timed) or ''
+        if e.timing then timing..=string.format(' | median %.3fs | p10-p90 %.3f-%.3fs',e.timing.median,e.timing.p10,e.timing.p90) end
+        out[#out+1]=string.format('%s + %s => %s [%s; n=%d]%s',e.before,e.event,table.concat(candidates,', '),e.status,e.support,timing)
+    end
+    return table.concat(out,'\n')
+end
+return V
+
+end)()
+Modules.TraceSequence = (function()
+-- Verify independent sequences of manually supplied test events, not live scripts.
+local S={}
+local function dense(t,limit)
+    assert(type(t)=='table' and #t<=limit,'Array limit exceeded');local n=0
+    for k in pairs(t) do assert(type(k)=='number' and k%1==0 and k>=1 and k<=#t,'Expected dense array');n+=1 end
+    assert(n==#t,'Expected dense array')
+end
+function S.verify(model,sequences)
+    dense(sequences,256)
+    local out={sequences=#sequences,passed=0,failed=0,unknown=0,steps=0,checked=0,details={}}
+    for i,seq in ipairs(sequences) do
+        assert(type(seq)=='table' and type(seq.initial)=='string' and type(seq.steps)=='table' and #seq.steps>0,'Invalid sequence '..i);dense(seq.steps,256)
+        for _,step in ipairs(seq.steps) do assert(type(step)=='table' and type(step.event)=='string' and type(step.after)=='string','Invalid step') end
+        local current=seq.initial;local status='passed';local failedAt=nil
+        for j,step in ipairs(seq.steps) do
+            assert(type(step)=='table' and type(step.event)=='string' and type(step.after)=='string','Invalid step')
+            out.steps+=1
+            local predicted,kind=Modules.TraceVerifier.predict(model,current,step.event)
+            if kind~='accepted' then status='unknown';failedAt=j;break end
+            out.checked+=1
+            if predicted~=step.after then status='failed';failedAt=j;break end
+            current=predicted
+        end
+        out[status]+=1;out.details[i]={status=status,step=failedAt}
+    end
+    return out
+end
+function S.describe(report)
+    return string.format('Independent sequences: %d | passed %d | failed %d | unknown %d | evaluated / attempted steps %d/%d',report.sequences,report.passed,report.failed,report.unknown,report.checked,report.steps)
+end
+return S
+
+end)()
+Modules.TestTraceRecorder = (function()
+-- Opt-in Studio test helper. Use explicit labels from your own test harness.
+-- This is not a passive observer of arbitrary live instances or scripts.
+local R={}
+function R.new(runService,clock)
+    assert(runService:IsStudio(),'Trace recording is available only in Studio tests')
+    clock=clock or os.clock
+    local rows={};local api={};local pending=nil
+    function api.begin(before,event)
+        assert(not pending,'Finish the current test observation first')
+        assert(#rows<4096,'Trace limit reached')
+        pending={before=before,event=event,started=clock()}
+    end
+    function api.finish(after)
+        assert(pending,'No active test observation')
+        local record={before=pending.before,event=pending.event,after=after,seconds=clock()-pending.started}
+        -- Validates the input without executing the model or the experiment.
+        Modules.TraceVerifier.learn({record},1)
+        rows[#rows+1]=record;pending=nil
+    end
+    function api.cancel() pending=nil end
+    function api.snapshot() local out={};for i,r in ipairs(rows) do out[i]=table.clone(r) end;return out end
+    function api.clear() pending=nil;table.clear(rows) end
+    return api
+end
+return R
+
+end)()
+Modules.TraceSessions = (function()
+-- Explicit, labeled, independent test sessions. No live collection or interception.
+local S={}
+local function dense(t,max)
+    assert(type(t)=='table' and #t<=max,'Array limit');local n=0
+    for k in pairs(t) do assert(type(k)=='number' and k%1==0 and k>=1 and k<=#t,'Expected dense array');n+=1 end
+    assert(n==#t,'Expected dense array')
+end
+function S.evaluate(sessions,minSupport)
+    dense(sessions,256);local train,validation,ids={},{},{};local nt,nv=0,0
+    for _,s in ipairs(sessions) do
+        assert(type(s)=='table' and type(s.id)=='string' and #s.id>0 and #s.id<=80 and not s.id:find('[%c]'),'Invalid session ID')
+        assert(not ids[s.id],'Duplicate session ID');ids[s.id]=true
+        assert(s.partition=='training' or s.partition=='validation','Invalid partition')
+        dense(s.rows,4096);assert(#s.rows>0,'Empty session')
+        local dest=s.partition=='training' and train or validation
+        assert(#dest+#s.rows<=4096,'Observation limit per partition')
+        for _,r in ipairs(s.rows) do dest[#dest+1]=r end
+        if s.partition=='training' then nt+=1 else nv+=1 end
+    end
+    assert(nt>0 and nv>0,'Both partitions required')
+    local model=Modules.TraceVerifier.learn(train,minSupport)
+    local report=Modules.TraceVerifier.verify(model,validation)
+    return model,report,{trainingSessions=nt,validationSessions=nv}
+end
+return S
+
+end)()
+Modules.TracePanel = (function()
+local P={}
+local EXAMPLE='{"training":[{"before":"Closed","event":"Open","after":"Open","seconds":0.2},{"before":"Closed","event":"Open","after":"Open","seconds":0.3}],"validation":[{"before":"Closed","event":"Open","after":"Open"}],"minSupport":2}'
+function P.open(ctx)
+    if not ctx.studio then ctx.status('Trace Lab is available in the Studio plugin');return end
+    local W,C=Modules.Widgets,ctx.C
+    local old=ctx.main:FindFirstChild('ExpTraceLab');if old then old:Destroy() end
+    local panel=W.frame(ctx.main,UDim2.new(.94,0,.94,0),UDim2.fromScale(.03,.03),C.panel);panel.Name='ExpTraceLab';panel.ZIndex=40
+    local function label(text,size,pos) local l=W.label(panel,text,size,pos,C);l.ZIndex=41;l.TextSize=14;return l end
+    local function button(text,size,pos,fn) local b=W.button(panel,text,size,pos,C,fn);b.ZIndex=42;b.TextSize=14;return b end
+    label('  Trace Lab | Authorized Studio tests',UDim2.new(1,-38,0,26),UDim2.new())
+    button('X',UDim2.fromOffset(34,26),UDim2.new(1,-34,0,0),function() panel:Destroy() end)
+    label('Paste explicit training and independent validation JSON',UDim2.new(1,-12,0,22),UDim2.fromOffset(6,26))
+    local function editor(y,height,placeholder,editable)
+        local scroll=W.scroll(panel,height,y,C);scroll.ZIndex=41;scroll.ScrollingDirection=Enum.ScrollingDirection.XY
+        local input=W.input(scroll,UDim2.fromOffset(200,100),UDim2.new(),C,placeholder);input.ZIndex=42;input.MultiLine=true;input.TextWrapped=false;input.TextXAlignment=Enum.TextXAlignment.Left;input.TextYAlignment=Enum.TextYAlignment.Top;input.Font=Enum.Font.Code;input.TextSize=14;input.TextEditable=editable
+        local function fit()
+            local size=game:GetService('TextService'):GetTextSize(input.Text,input.TextSize,input.Font,Vector2.new(100000,100000));local x=math.max(scroll.AbsoluteWindowSize.X,size.X+16);local h=math.max(scroll.AbsoluteWindowSize.Y,size.Y+18);input.Size=UDim2.fromOffset(x,h);scroll.CanvasSize=UDim2.fromOffset(x,h)
+        end
+        input:GetPropertyChangedSignal('Text'):Connect(fit);scroll:GetPropertyChangedSignal('AbsoluteWindowSize'):Connect(fit);fit();return input
+    end
+    local input=editor(UDim2.fromOffset(6,49),UDim2.new(1,-12,.30,0),'Training and validation JSON',true)
+    local output=editor(UDim2.new(0,6,.30,108),UDim2.new(1,-12,.70,-114),'Report or generated source',false)
+    local summary,source=nil,nil
+    input:GetPropertyChangedSignal('Text'):Connect(function() summary=nil;source=nil;output.Text='' end)
+    local function reportError(err) output.Text='Error: '..tostring(err);summary=nil;source=nil end
+    local y=UDim2.new(0,6,.30,53)
+    button('Example',UDim2.fromOffset(84,24),y,function() input.Text=EXAMPLE;output.Text='';summary=nil;source=nil end)
+    button('Learn + verify',UDim2.fromOffset(108,24),UDim2.new(0,94,.30,53),function()
+        local ok,a,b=pcall(function()
+            assert(#input.Text<=500000,'Input limit: 500 KB')
+            local data=game:GetService('HttpService'):JSONDecode(input.Text)
+            local model,validation,partitions
+            if data.sessions then
+                assert(data.training==nil and data.validation==nil,'Choose sessions or flat arrays, not both')
+                model,validation,partitions=Modules.TraceSessions.evaluate(data.sessions,data.minSupport)
+            else
+                model=Modules.TraceVerifier.learn(data.training,data.minSupport)
+                validation=Modules.TraceVerifier.verify(model,data.validation or {})
+            end
+            local summary=Modules.TraceVerifier.describe(model,validation)
+            if partitions then summary=string.format("Training sessions: %d | Validation sessions: %d\n",partitions.trainingSessions,partitions.validationSessions)..summary end
+            if data.sequences then summary..='\n'..Modules.TraceSequence.describe(Modules.TraceSequence.verify(model,data.sequences)) end
+            return summary,Modules.TraceVerifier.generate(model)
+        end)
+        if ok then summary,source=a,b;output.Text=summary else reportError(a) end
+    end)
+    button('Report',UDim2.fromOffset(84,24),UDim2.new(0,6,.30,80),function() if summary then output.Text=summary end end)
+    button('Luau source',UDim2.fromOffset(108,24),UDim2.new(0,94,.30,80),function() if source then output.Text=source end end)
+end
+return P
+
+end)()
+Modules.ScenePlan = (function()
+-- A bounded declarative scene language. No Lua evaluation, game access or remote calls.
+local P={MaxText=32000,MaxLines=300,MaxParts=200}
+local function fail(line,msg) return nil,{line=line,message=msg} end
+local function num(v,lo,hi)
+    local n=tonumber(v);if not n or n~=n or n<lo or n>hi then return nil end;return n
+end
+local function nameOk(s) return type(s)=='string' and #s<=40 and s:match('^[%a_][%w_]*$')~=nil end
+function P.parse(source)
+    if type(source)~='string' or #source>P.MaxText then return fail(1,'Scene text exceeds limit') end
+    local plan={parts={},messages={}};local map={};local count=0;local line=0
+    for raw in (source..'\n'):gmatch('(.-)\n') do
+        line+=1;if line>P.MaxLines then return fail(line,'Too many lines') end
+        local text=raw:match('^%s*(.-)%s*$')
+        if text~='' and text:sub(1,2)~='--' then
+            local a={};for word in text:gmatch('%S+') do a[#a+1]=word end
+            local op,id=a[1],a[2]
+            if op=='print' then
+                local msg=text:match('^print%s+(.+)$');if not msg or #msg>300 then return fail(line,'print requires a message (max 300 bytes)') end
+                plan.messages[#plan.messages+1]={line=line,message=msg}
+            elseif op=='part' or op=='sphere' or op=='wedge' or op=='cylinder' then
+                if #a~=11 or not nameOk(id) then return fail(line,'Expected: '..op..' name x y z sx sy sz r g b') end
+                if map[id] then return fail(line,'Duplicate object: '..id) end
+                count+=1;if count>P.MaxParts then return fail(line,'Object budget exceeded') end
+                local v={};for j=3,11 do
+                    local lo,hi=-2048,2048;if j>=6 and j<=8 then lo,hi=.1,128 elseif j>=9 then lo,hi=0,255 end
+                    v[j-2]=num(a[j],lo,hi);if not v[j-2] then return fail(line,'Invalid number in argument '..(j-1)) end
+                    if j>=9 and v[j-2]%1~=0 then return fail(line,'Color channels must be integers') end
+                end
+                local part={name=id,shape=op,position={v[1],v[2],v[3]},size={v[4],v[5],v[6]},color={v[7],v[8],v[9]},line=line}
+                map[id]=part;plan.parts[#plan.parts+1]=part
+            elseif op=='clone' then
+                local target=a[3];if #a~=3 or not map[id] or not nameOk(target) or map[target] then return fail(line,'Expected: clone existingName uniqueNewName') end
+                count+=1;if count>P.MaxParts then return fail(line,'Object budget exceeded') end
+                local copy={};for k,v in pairs(map[id]) do copy[k]=type(v)=='table' and table.clone(v) or v end
+                copy.name=target;copy.line=line;map[target]=copy;plan.parts[#plan.parts+1]=copy
+            elseif op=='move'  or op=='color' or op=='resize' then
+                if #a~=5 or not map[id] then return fail(line,'Expected: '..op..' existingName x y z (or r g b)') end
+                local lo,hi=-2048,2048;if op=='color' then lo,hi=0,255 elseif op=='resize' then lo,hi=.1,128 end
+                local v={};for j=3,5 do v[j-2]=num(a[j],lo,hi);if not v[j-2] or (op=='color' and v[j-2]%1~=0) then return fail(line,'Invalid '..op..' argument '..(j-1)) end end
+                local prop=op=='move' and 'position' or op=='color' and 'color' or 'size';map[id][prop]=v
+            elseif op=='rotate' or op=='transparency' or op=='reflectance' or op=='material' then
+                if not map[id] then return fail(line,'Unknown object: '..tostring(id)) end
+                local p=map[id]
+                if op=='rotate' then
+                    if #a~=5 then return fail(line,'Expected: rotate name rx ry rz') end
+                    local v={};for j=3,5 do v[j-2]=num(a[j],-360,360);if not v[j-2] then return fail(line,'Invalid rotation') end end;p.rotation=v
+                elseif op=='material' then
+                    local allowed={Plastic=true,SmoothPlastic=true,Wood=true,Concrete=true,Glass=true,Neon=true,Metal=true,Slate=true,Grass=true}
+                    if #a~=3 or not allowed[a[3]] then return fail(line,'Unsupported material') end;p.material=a[3]
+                else
+                    local v=num(a[3],0,1);if #a~=3 or not v then return fail(line,'Expected: '..op..' name value (0..1)') end;p[op]=v
+                end
+            elseif op=='delete' then
+                if #a~=2 or not map[id] then return fail(line,'Expected: delete existingName') end
+                for j,p in ipairs(plan.parts) do if p==map[id] then table.remove(plan.parts,j);break end end
+                map[id]=nil
+            else return fail(line,'Unknown command: '..op) end
+        end
+    end
+    return plan
+end
+function P.offset(text,line)
+    local at=1;for _=2,math.max(1,math.floor(line or 1)) do local n=text:find('\n',at,true);if not n then return #text+1 end;at=n+1 end;return at
+end
+return P
+
+end)()
+Modules.LocalScene = (function()
+local S={}
+function S.allowed(run)
+    return run:IsStudio() and run:IsClient()
+end
+function S.new(run,root,instance)
+    assert(S.allowed(run),'Local Scene is only available in a Studio client playtest')
+    local current=nil;local sourceText=nil;local history,redo={},{};local api={}
+    local function apply(source,record)
+        local plan,err=Modules.ScenePlan.parse(source);if not plan then return nil,err end
+        if not S.allowed(run) then return nil,{line=0,message='Studio client required'} end
+        local pending;local line=0
+        local ok,why=pcall(function()
+            pending=instance.new('Folder');pending.Name='ExpPlusLocalScene'
+            for _,p in ipairs(plan.parts) do
+                line=p.line
+                local o=instance.new(p.shape=='wedge' and 'WedgePart' or 'Part');o.Parent=pending;o.Name=p.name
+                if p.shape=='sphere' then o.Shape=Enum.PartType.Ball elseif p.shape=='cylinder' then o.Shape=Enum.PartType.Cylinder end
+                o.Anchored=true;o.CanCollide=false;o.CanTouch=false;o.CanQuery=false
+                o.Size=Vector3.new(table.unpack(p.size));o.Position=Vector3.new(table.unpack(p.position));o.Color=Color3.fromRGB(table.unpack(p.color))
+                if p.rotation then o.Orientation=Vector3.new(table.unpack(p.rotation)) end
+                if p.material then o.Material=Enum.Material[p.material] end
+                if p.transparency then o.Transparency=p.transparency end
+                if p.reflectance then o.Reflectance=p.reflectance end
+            end
+            line=0;pending.Parent=root
+        end)
+        if not ok then if pending then pending:Destroy() end;return nil,{line=line,message=tostring(why)} end
+        if current then current:Destroy() end;current=pending
+        if record then table.clear(redo);history[#history+1]=sourceText or "";if #history>20 then table.remove(history,1) end end;sourceText=source
+        return plan
+    end
+    function api.apply(source) return apply(source,true) end
+    function api.undo()
+        if #history==0 then return nil,{line=0,message='Nothing to undo'} end
+        local previous=history[#history];local old=sourceText or '';local plan,err=apply(previous,false)
+        if plan then table.remove(history);redo[#redo+1]=old;return plan,nil,previous end
+        return nil,err
+    end
+    function api.redo()
+        if #redo==0 then return nil,{line=0,message='Nothing to redo'} end
+        local nextSource=redo[#redo];local old=sourceText or '';local plan,err=apply(nextSource,false)
+        if plan then table.remove(redo);history[#history+1]=old;if #history>20 then table.remove(history,1) end;return plan,nil,nextSource end
+        return nil,err
+    end
+    function api.clear() if current then current:Destroy();current=nil end;sourceText=nil;table.clear(history);table.clear(redo) end
+    return api
+end
+return S
+
+end)()
+Modules.ScenePanel = (function()
+local P={}
+local sample='-- Studio client preview | coordinates are world coordinates\npart Floor 0 3 0 32 1 32 105 115 135\npart Wall 0 8 15 32 10 1 180 190 205\nsphere Orb 0 8 0 4 4 4 65 170 255\nwedge Ramp 8 5 0 8 4 8 255 165 60\nprint Scene ready'
+function P.open(ctx)
+    local W,C=Modules.Widgets,ctx.C;local run=game:GetService('RunService')
+    if not Modules.LocalScene.allowed(run) then ctx.status('Local Scene requires a Studio client playtest');return end
+    local old=ctx.main:FindFirstChild('ExpScenePanel');if old then old.Visible=true;return end
+    if not ctx.scene then
+        ctx.scene=Modules.LocalScene.new(run,workspace,Instance)
+        ctx.gui.Destroying:Connect(function() ctx.scene.clear() end)
+    end
+    local frame=W.frame(ctx.main,UDim2.new(1,-12,1,-12),UDim2.fromOffset(6,6),C.panel);frame.Name='ExpScenePanel';frame.ZIndex=30
+    local function z(o) o.ZIndex=31;return o end
+    z(W.label(frame,'  Local Scene | Studio client only',UDim2.new(1,-36,0,28),UDim2.new(),C))
+    local editor=z(W.input(frame,UDim2.new(1,-8,.56,-64),UDim2.fromOffset(4,60),C,'Scene commands'));editor.MultiLine=true;editor.TextWrapped=false;editor.Font=Enum.Font.Code;editor.TextSize=14;editor.TextXAlignment=Enum.TextXAlignment.Left;editor.TextYAlignment=Enum.TextYAlignment.Top;editor.Text=ctx.sceneText or sample
+    local output=z(W.scroll(frame,UDim2.new(1,-8,.44,-6),UDim2.new(0,4,.56,2),C));output.ScrollingDirection=Enum.ScrollingDirection.Y
+    local count=0
+    local function log(level,line,msg)
+        count+=1;local text=string.format('[%s]%s %s',level,line>0 and (' L'..line..':') or '',msg)
+        local b=W.button(output,text,UDim2.new(1,-6,0,26),UDim2.fromOffset(0,(count-1)*27),C,function()
+            if line>0 then editor:CaptureFocus();local at=Modules.ScenePlan.offset(editor.Text,line);pcall(function() editor.CursorPosition=utf8.len(editor.Text:sub(1,at-1))+1 end) end
+        end);b.ZIndex=32;b.TextXAlignment=Enum.TextXAlignment.Left;b.TextTruncate=Enum.TextTruncate.AtEnd;b.TextSize=14
+        if level=='Error' then b.TextColor3=Color3.fromRGB(255,120,120) end;output.CanvasSize=UDim2.fromOffset(0,count*27)
+    end
+    local function apply(close)
+        W.clear(output);count=0;local plan,err=ctx.scene.apply(editor.Text)
+        if not plan then log('Error',err.line,err.message);return end
+        ctx.sceneText=editor.Text;log('OK',0,tostring(#plan.parts)..' local preview objects')
+        for _,entry in ipairs(plan.messages) do log('Info',entry.line,entry.message) end
+        if close then frame.Visible=false end
+    end
+    z(W.button(frame,'Apply',UDim2.new(.17,-3,0,26),UDim2.fromOffset(2,30),C,function() apply(false) end))
+    z(W.button(frame,'Apply & close',UDim2.new(.30,-3,0,26),UDim2.new(.17,1,0,30),C,function() apply(true) end))
+    z(W.button(frame,'Clear scene',UDim2.new(.21,-3,0,26),UDim2.new(.47,1,0,30),C,function() ctx.scene.clear();W.clear(output);count=0;log('Info',0,'Scene removed') end))
+    z(W.button(frame,'Undo',UDim2.new(.16,-3,0,26),UDim2.new(.68,1,0,30),C,function() local plan,err,source=ctx.scene.undo();W.clear(output);count=0;if plan then editor.Text=source;ctx.sceneText=source;log('OK',0,'Previous scene restored') else log('Error',err.line,err.message) end end))
+    z(W.button(frame,'Redo',UDim2.new(.16,-3,0,26),UDim2.new(.84,1,0,30),C,function() local plan,err,source=ctx.scene.redo();W.clear(output);count=0;if plan then editor.Text=source;ctx.sceneText=source;log('OK',0,'Scene restored') else log('Error',err.line,err.message) end end))
+    z(W.button(frame,'X',UDim2.fromOffset(32,27),UDim2.new(1,-32,0,0),C,function() frame.Visible=false end))
+    log('Info',0,'Commands: part, sphere, wedge, cylinder, clone, move, resize, color, rotate, material, transparency, reflectance, delete, print')
+end
+return P
+
+end)()
+Modules.Diagnostics = (function()
+local D={}
+function D.parse(message)
+    message=tostring(message)
+    local source,line=message:match("Script '([^']+)', Line (%d+)")
+    local column
+    if not line then source,line,column=message:match('^([^\n]-):(%d+):(%d+):') end
+    if not line then source,line=message:match('^([^\n]-):(%d+):') end
+    return {source=source,line=tonumber(line),column=tonumber(column),message=message}
+end
+-- Literal filter and severity counts are pure, independently testable.
+function D.filter(items,query,mode)
+    local out,counts={},{Info=0,Warning=0,Error=0}
+    local needle=tostring(query or ''):lower()
+    for _,r in ipairs(items) do
+        counts[r.level]=(counts[r.level] or 0)+1
+        local match=mode==nil or mode=='All' or mode==r.level or (mode=='Problems' and (r.level=='Warning' or r.level=='Error'))
+        if match and (needle=='' or r.message:lower():find(needle,1,true)) then out[#out+1]=r end
+    end
+    return out,counts
+end
+function D.bottom(count,rowHeight,windowHeight)
+    return math.max(0,count*rowHeight-math.max(0,windowHeight))
+end
+function D.new(limit)
+    limit=math.clamp(math.floor(tonumber(limit) or 120),1,500)
+    local state={items={},limit=limit}
+    function state.add(message,level)
+        local record=D.parse(message);record.level=level or 'Info';record.message=record.message:sub(1,2000)
+        if #state.items>=limit then table.remove(state.items,1) end;state.items[#state.items+1]=record;return record
+    end
+    function state.clear() table.clear(state.items) end
+    return state
+end
+return D
+
+end)()
+Modules.OutputPanel = (function()
+local P={}
+function P.open(ctx)
+    if not game:GetService('RunService'):IsStudio() then ctx.status('Output panel is for Studio tests');return end
+    local W,C=Modules.Widgets,ctx.C;local old=ctx.main:FindFirstChild('ExpOutputPanel');if old then old.Visible=true;return end
+    local frame=W.frame(ctx.main,UDim2.new(1,-12,.55,-6),UDim2.new(0,6,.45,0),C.panel);frame.Name='ExpOutputPanel';frame.ZIndex=35
+    local function z(o) o.ZIndex=36;return o end
+    z(W.label(frame,'  Output | Studio',UDim2.new(1,-155,0,28),UDim2.new(),C))
+    local query=z(W.input(frame,UDim2.new(1,-122,0,26),UDim2.fromOffset(4,29),C,'Search output'))
+    local list=z(W.scroll(frame,UDim2.new(1,-8,1,-59),UDim2.fromOffset(4,57),C));list.ScrollingDirection=Enum.ScrollingDirection.Y
+    local log=Modules.Diagnostics.new(120);local mode='All';local follow=true;local queued=false;local alive=true;local dirty=true
+    local v=Modules.VirtualList.attach(list,26,function(parent)
+        local row={}
+        local b=W.button(parent,'',UDim2.new(),UDim2.new(),C,function()
+            local r=row.record;if not r then return end
+            if r.line and ctx.jumpDiagnostic and ctx.jumpDiagnostic(r) then frame.Visible=false else ctx.status(r.message:sub(1,220)) end
+        end);row.frame=b;b.ZIndex=37;b.TextXAlignment=Enum.TextXAlignment.Left;b.TextTruncate=Enum.TextTruncate.AtEnd;b.TextSize=14
+        return row
+    end,function(row,r)
+        row.record=r;row.frame.Text='['..r.level..'] '..r.message:gsub('[\r\n]',' ')
+        row.frame.TextColor3=r.level=='Error' and Color3.fromRGB(255,123,123) or r.level=='Warning' and Color3.fromRGB(240,190,95) or C.text
+    end,function(row) row.record=nil end)
+    local countLabel=z(W.label(frame,'',UDim2.fromOffset(50,26),UDim2.new(1,-118,0,29),C));countLabel.TextSize=12
+    local function render()
+        queued=false;if not alive or not frame.Visible then return end
+        dirty=false
+        local rows,counts=Modules.Diagnostics.filter(log.items,query.Text,mode)
+        countLabel.Text=tostring(#rows)..'/'..tostring(#log.items)
+        countLabel.TextColor3=counts.Error>0 and Color3.fromRGB(255,123,123) or C.muted
+        v.set(rows,false)
+        if follow then list.CanvasPosition=Vector2.new(0,Modules.Diagnostics.bottom(#rows,26,list.AbsoluteWindowSize.Y));v.refresh() end
+    end
+    local filter
+    filter=z(W.button(frame,'All',UDim2.fromOffset(58,27),UDim2.new(1,-150,0,0),C,function()
+        mode=mode=='All' and 'Problems' or mode=='Problems' and 'Error' or mode=='Error' and 'Warning' or mode=='Warning' and 'Info' or 'All'
+        filter.Text=mode;render()
+    end));filter.TextSize=12
+    local auto
+    auto=z(W.button(frame,'Follow',UDim2.fromOffset(62,26),UDim2.new(1,-64,0,29),C,function() follow=not follow;auto.Text=follow and 'Follow' or 'Paused';render() end));auto.TextSize=12
+    z(W.button(frame,'Clear',UDim2.fromOffset(56,27),UDim2.new(1,-91,0,0),C,function() log.clear();render() end))
+    z(W.button(frame,'X',UDim2.fromOffset(32,27),UDim2.new(1,-32,0,0),C,function() frame.Visible=false end))
+    query:GetPropertyChangedSignal('Text'):Connect(render)
+    frame:GetPropertyChangedSignal('Visible'):Connect(function() if frame.Visible and dirty then render() end end)
+    local service=game:GetService('LogService')
+    local function level(kind) return kind==Enum.MessageType.MessageError and 'Error' or kind==Enum.MessageType.MessageWarning and 'Warning' or 'Info' end
+    local ok,history=pcall(function() return service:GetLogHistory() end)
+    if ok and type(history)=='table' then for i=math.max(1,#history-119),#history do local r=history[i];log.add(r.message,level(r.messageType)) end end
+    local conn=service.MessageOut:Connect(function(message,kind)
+        log.add(message,level(kind));dirty=true
+        if frame.Visible and not queued then queued=true;task.delay(.15,render) end
+    end)
+    frame.Destroying:Connect(function() alive=false;conn:Disconnect();v.dispose() end)
+    render()
+end
+return P
+
+end)()
 Modules.EditorPanel = (function()
 local E={}
 function E.create(ctx,panel)
     local W,C=Modules.Widgets,ctx.C;local docs=Modules.Documents.new(16);local config=Modules.Config;local opening=false;local generation=0
     local header=W.frame(panel,UDim2.new(1,0,0,29),UDim2.new(),C.panel)
     local title=W.label(header,'  Script Editor',UDim2.new(1,-110,1,0),UDim2.new(),C)
-    W.button(header,'⌄',UDim2.fromOffset(35,28),UDim2.new(1,-110,0,0),C,function() ctx.menu() end)
+    local menuArrow=W.button(header,'',UDim2.fromOffset(35,28),UDim2.new(1,-110,0,0),C,function() ctx.menu() end);menuArrow.BackgroundTransparency=1;Modules.Disclosure.attach(menuArrow)(true,true,C.text)
     W.button(header,'+',UDim2.fromOffset(35,28),UDim2.new(1,-74,0,0),C,function() ctx.newDocument() end)
     W.button(header,'□',UDim2.fromOffset(35,28),UDim2.new(1,-37,0,0),C,function() ctx.toggleFocus('Editor') end)
     local tabstrip=W.scroll(panel,UDim2.new(1,0,0,32),UDim2.fromOffset(0,29),C);tabstrip.ScrollingDirection=Enum.ScrollingDirection.X
     local tools=W.scroll(panel,UDim2.new(1,0,0,33),UDim2.fromOffset(0,61),C);tools.ScrollingDirection=Enum.ScrollingDirection.X
     local searchbar=W.frame(panel,UDim2.new(1,0,0,33),UDim2.fromOffset(0,94),C.panel);searchbar.Visible=false
-    local find=W.input(searchbar,UDim2.new(1,-88,1,-4),UDim2.fromOffset(3,2),C,'Find text or line number')
+    local find=W.input(searchbar,UDim2.new(1,-135,1,-4),UDim2.fromOffset(3,2),C,'Find text or line number')
     local body=W.frame(panel,UDim2.new(1,0,1,-115),UDim2.fromOffset(0,94),C.bg)
     local surface=Modules.CodeSurface.create(ctx,body)
     local draft=W.input(body,UDim2.fromScale(1,1),UDim2.new(),C,'Paste source or HEX bytecode');draft.MultiLine=true;draft.TextWrapped=true;draft.Font=Enum.Font.Code;draft.TextSize=15;draft.TextXAlignment=Enum.TextXAlignment.Left;draft.TextYAlignment=Enum.TextYAlignment.Top;draft.Visible=false
     local outline=W.scroll(body,UDim2.new(1,0,1,0),UDim2.new(),C);outline.Visible=false;outline.ZIndex=5;outline.ScrollingDirection=Enum.ScrollingDirection.Y
     local footer=W.label(panel,'  Ln 1 | Luau',UDim2.new(1,-6,0,21),UDim2.new(0,3,1,-21),C);footer.TextColor3=C.muted;footer.TextSize=13
-    local buttons={};local matchPos=1;local query='';local outlineOpen=false;local activeText='';local modeButtons={}
+    local matchPos=0;local matchIndex=nil;local query='';local outlineOpen=false;local activeText='';local modeButtons={}
     local function commit()
         local d=docs.active
-        if d and d.mode=='Edit' and draft.Text~=d.original then
-            local ok,err=Modules.Documents.update(d,draft.Text,config.MaxSource);if not ok then ctx.status(err);return false end
+        if d and d.mode=='Edit' then
+            if draft.Text~=d.original then
+                local ok,err=Modules.Documents.update(d,draft.Text,config.MaxSource);if not ok then ctx.status(err);return false end
+                d.renamedFor=nil;ctx.status('Draft saved locally; not executed')
+            end
+            d.mode='Source'
         end
         return true
     end
@@ -2298,14 +3548,18 @@ function E.create(ctx,panel)
         outline.CanvasSize=UDim2.fromOffset(0,#entries*h)
     end
     local function refresh(reset)
-        local d=docs.active;local mode=d and d.mode or 'Source';title.Text='  Script Editor'..(d and (' - '..d.name) or '')
+        local d=docs.active;local mode=d and d.mode or 'Source';title.Text='  ScriptViewer'..(d and (' - '..d.name) or '')
         for name,b in pairs(modeButtons) do b.BackgroundColor3=name==mode and C.accent or C.surface end
         outlineOpen=false;outline.Visible=false
         draft.Visible=d~=nil and mode=='Edit';surface.scroll.Visible=not draft.Visible
-        if draft.Visible then draft.Text=d.original;footer.Text='  Draft mode | changes remain in this tab';return end
-        activeText=d and (mode=='Result' and d.result or mode=='Diff' and Modules.Diff.summary(d.original,d.result) or mode=='Info' and d.report or mode=='Outline' and (function() local o={} for _,f in ipairs(Modules.Outline.scan(d.original)) do o[#o+1]=string.format('%d  %s',f.line,f.name) end return #o>0 and table.concat(o,'\n') or '-- No named functions found' end)() or d.original) or '-- Select a script in Explorer or tap + to create a document.'
-        surface.set(activeText,reset);footer.Text='  '..surface.count()..' lines | '..#activeText..' bytes | Luau';matchPos=1;query=''
+        if draft.Visible then draft.Text=d.original;footer.Text='  Draft only | Apply saves text, not running code';return end
+        if d and mode=='Renamed' and d.renamedFor~=d.original then
+            local result,r=Modules.Pipeline.rename(d.original);d.result=result;d.renamedFor=d.original;d.renameCount=r.changed;d.renameReport=tostring(r.reason)
+        end
+        activeText=d and (mode=='Renamed' and d.result or d.original) or '-- Select a script in Explorer or tap + to create a document.'
+        surface.set(activeText,reset);footer.Text='  '..surface.count()..' lines | '..#activeText..' bytes | '..(mode=='Renamed' and (tostring(d.renameCount or 0)..' renamed (inferred)') or 'Luau');matchPos=0;matchIndex=nil;query=''
     end
+    ctx.commitEditor=function() if docs.active and docs.active.mode=='Edit' then if not commit() then return false end;refresh(false) end;return true end
     local redrawTabs
     local function remember() local d=docs.active;if d and d.mode~='Edit' then d.scrollPosition=surface.position() end end
     local function select(id)
@@ -2328,35 +3582,90 @@ function E.create(ctx,panel)
     local function tool(name,width,fn,mode)
         local b=W.button(tools,name,UDim2.fromOffset(width,29),UDim2.fromOffset(x,1),C,fn);x+=width+2;if mode then modeButtons[name]=b end;tools.CanvasSize=UDim2.fromOffset(x,0);return b
     end
-    for _,name in ipairs({'Source','Result','Diff','Info','Outline','Edit'}) do tool(name,59,function() if docs.active and commit() then remember();docs.active.mode=name;refresh(true) end end,true) end
-    tool('Rename',70,function()
-        if not docs.active or not commit() then return end;local d=docs.active
-        local result,r=Modules.Pipeline.rename(d.original);d.result=result;d.report=tostring(r.changed)..' bindings renamed\n'..tostring(r.reason)..'\n'..table.concat(r.renames or {},'\n');d.mode='Result';ctx.status(tostring(r.changed)..' bindings renamed');refresh(true)
+    for _,name in ipairs({'Source','Renamed'}) do tool(name,84,function() if docs.active and commit() then remember();docs.active.mode=name;refresh(true) end end,true) end
+    tool('Edit',52,function()
+        local d=docs.active;if not d or d.mode=='Edit' then return end
+        if typeof(d.key)=='Instance' then
+            local copy,err=Modules.Documents.open(docs,{},d.name..' (Draft)',d.original);if not copy then ctx.status(err);return end;if ctx.studio and d.studioSource then copy.target=d.key;copy.baseSource=d.original end;d=copy;redrawTabs()
+        end
+        d.mode='Edit';refresh(true);draft:CaptureFocus()
     end)
-    local function decode(inspect)
-        if not docs.active or not commit() then return end;local d=docs.active
-        local ok,text,meta=pcall(Modules.Bytecode.hex,d.original,inspect and 'inspect' or nil)
-        d.result=ok and text or '-- Unsupported: '..tostring(text);d.report=ok and 'Offline bytecode analysis' or tostring(text)
-        if ok then for k,v in pairs(meta or {}) do d.report..='\n'..k..': '..tostring(v) end end
-        d.mode='Result';ctx.status(ok and 'Analysis complete' or 'Unsupported input');refresh(true)
+    tool('Apply',54,function() if commit() then refresh(true) end end)
+    tool('Cancel',58,function() if docs.active and docs.active.mode=='Edit' then docs.active.mode='Source';refresh(true);ctx.status('Draft changes discarded') end end)
+    tool('Find',48,function() searchbar.Visible=not searchbar.Visible;resize();if searchbar.Visible then find:CaptureFocus() end end)
+    ctx.editorCommands={}
+    local function command(name,fn) table.insert(ctx.editorCommands,{name=name,run=fn}) end
+    local function report(name,text)
+        local d,err=Modules.Documents.open(docs,{},name,text);if not d then ctx.status(err);return end
+        d.mode='Source';redrawTabs();refresh(true);ctx.go('Editor')
     end
-    tool('Select text',90,function() if not docs.active or body:FindFirstChild('ExpSelectionClose') then return end;local d=docs.active;local chosen=d.mode=='Edit' and draft.Text or activeText;local overlay=W.input(body,UDim2.new(1,0,1,-30),UDim2.new(),C,'Select and copy');overlay.ZIndex=12;overlay.MultiLine=true;overlay.TextWrapped=true;overlay.Font=Enum.Font.Code;overlay.Text=chosen;overlay.TextEditable=false;local close=W.button(body,'Close selection',UDim2.new(1,0,0,30),UDim2.new(0,0,1,-30),C,function() overlay:Destroy();body.ExpSelectionClose:Destroy() end);close.Name='ExpSelectionClose';close.ZIndex=12 end)
-    tool('Decode HEX',96,function() decode(false) end);tool('Opcodes',76,function() decode(true) end)
-    tool('A−',40,function() surface.zoom(-1) end);tool('A+',40,function() surface.zoom(1) end)
-    tool('Find',51,function() searchbar.Visible=not searchbar.Visible;resize();if searchbar.Visible then find:CaptureFocus() end end)
-    tool('Functions',84,function() if not docs.active or docs.active.mode=='Edit' then return end;outlineOpen=not outlineOpen;outline.Visible=outlineOpen;if outlineOpen then redrawOutline() end end)
-    local function findNext()
+    local function decode(mode)
+        if not docs.active or not commit() then return end;local d=docs.active
+        local ok,text=pcall(Modules.Bytecode.hex,d.original,mode)
+        report('Bytecode analysis',ok and text or ('-- Unsupported: '..tostring(text)))
+    end
+    command('Editor: undo saved edit',function() if docs.active and commit() then if Modules.Documents.travel(docs.active,'undo')~=nil then refresh(true);ctx.status('Edit undone') else ctx.status('Nothing to undo') end end end)
+    command('Editor: redo saved edit',function() if docs.active and commit() then if Modules.Documents.travel(docs.active,'redo')~=nil then refresh(true);ctx.status('Edit restored') else ctx.status('Nothing to redo') end end end)
+    command('Editor: decode supplied HEX',function() decode(nil) end)
+    command('Editor: inspect supplied HEX opcodes',function() decode('inspect') end)
+    command('Editor: supplied HEX control flow',function() decode('graph') end)
+    command('Editor: source metrics',function() if docs.active and commit() then local ok,r=pcall(Modules.SourceMetrics.describe,docs.active.original);report('Source metrics',tostring(r)) end end)
+    command('Editor: behavior JSON report',function() if docs.active and commit() then local ok,r=pcall(function() return Modules.BehaviorModel.describe(game:GetService('HttpService'):JSONDecode(docs.active.original)) end);report('Behavior report',tostring(r)) end end)
+    command('Editor: rename report',function() if docs.active and commit() then local _,r=Modules.Pipeline.rename(docs.active.original);local lines={tostring(r.changed)..' bindings renamed',tostring(r.reason)};for _,e in ipairs(r.evidence or {}) do lines[#lines+1]=string.format('Line %d: %s -> %s (%d references)',e.line,e.original,e.suggested,e.references) end;report('Rename report',table.concat(lines,'\n')) end end)
+    command('Editor: select and copy text',function() if not docs.active or body:FindFirstChild('ExpSelectionClose') then return end;local d=docs.active;local chosen=d.mode=='Edit' and draft.Text or activeText;local overlay=W.input(body,UDim2.new(1,0,1,-30),UDim2.new(),C,'Select and copy');overlay.ZIndex=12;overlay.MultiLine=true;overlay.TextWrapped=true;overlay.Font=Enum.Font.Code;overlay.Text=chosen;overlay.TextEditable=false;local close=W.button(body,'Close selection',UDim2.new(1,0,0,30),UDim2.new(0,0,1,-30),C,function() overlay:Destroy();body.ExpSelectionClose:Destroy() end);close.Name='ExpSelectionClose';close.ZIndex=12 end)
+    command('Editor: zoom out',function() surface.zoom(-1) end);command('Editor: zoom in',function() surface.zoom(1) end)
+    command('Editor: functions',function() if not docs.active or docs.active.mode=='Edit' then return end;outlineOpen=not outlineOpen;outline.Visible=outlineOpen;if outlineOpen then redrawOutline() end end)
+    command('Editor: check draft syntax (if compiler available)',function()
+        if not docs.active then return end
+        local text=docs.active.mode=='Edit' and draft.Text or docs.active.original
+        local ok,err=Modules.SyntaxGuard.check(text);ctx.status(ok==true and 'Syntax check passed (not executed)' or tostring(err or 'Syntax error'))
+    end)
+    if ctx.studio then command('Editor: apply saved draft to original (Studio edit mode)',function()
+        local d=docs.active;if not d or not d.target or not d.baseSource then ctx.status('Open a native Studio source and create a draft first');return end
+        if not commit() then return end
+        if d.applying then ctx.status('Source update already in progress');return end
+        d.applying=true;local proposed=d.original
+        local ok,err=Modules.SourceTransaction.apply(game:GetService('RunService'),game:GetService('ScriptEditorService'),d.target,d.baseSource,proposed)
+        d.applying=false
+        if ok then
+            d.baseSource=proposed
+            for _,original in ipairs(docs.items) do if original.key==d.target then Modules.Documents.update(original,proposed,config.MaxSource) end end
+            ctx.status('Project source updated in Studio; not executed')
+        else ctx.status(err) end
+        refresh(true)
+    end) end
+    if ctx.studio then command('Editor: open original in native Studio editor',function()
+        if not docs.active or not commit() then return end
+        local key=docs.active.key
+        if typeof(key)~='Instance' or not key:IsA('LuaSourceContainer') then ctx.status('Select a project script first');return end
+        if game:GetService('RunService'):IsRunning() then ctx.status('Stop playtest before editing project source');return end
+        local ok,result=pcall(function() return game:GetService('ScriptEditorService'):OpenScriptDocumentAsync(key) end);ctx.status(ok and result and 'Native editor opened' or 'Native editor unavailable')
+    end) end
+    local function findNext(direction)
         if not docs.active or docs.active.mode=='Edit' then return end
         local n=tonumber(find.Text);if n then local line=surface.jump(n);footer.Text='  Ln '..line..' | Luau';return end
-        if find.Text~=query then query=find.Text;matchPos=1 end
-        local a,b,line=Modules.SearchText.find(activeText,query,matchPos)
-        if a then matchPos=b+1;surface.jump(line);footer.Text='  Ln '..line..' | Match' else ctx.status('No match') end
+        if find.Text~=query or not matchIndex then
+            query=find.Text;matchPos=0;local ok,index=pcall(Modules.FindIndex.build,activeText,query)
+            if not ok then matchIndex=nil;ctx.status(index);return end;matchIndex=index
+        end
+        local match,i=Modules.FindIndex.step(matchIndex,matchPos,direction)
+        if match then matchPos=i;surface.jump(match.line);footer.Text='  Ln '..match.line..', byte '..match.column..' | '..i..' / '..#matchIndex.matches..(matchIndex.limited and '+' or '') else ctx.status('No match') end
     end
+    W.button(searchbar,'Prev',UDim2.fromOffset(45,29),UDim2.new(1,-132,0,2),C,function() findNext(-1) end)
     W.button(searchbar,'Next',UDim2.fromOffset(51,29),UDim2.new(1,-85,0,2),C,findNext)
     W.button(searchbar,'×',UDim2.fromOffset(29,29),UDim2.new(1,-31,0,2),C,function() searchbar.Visible=false;resize() end)
     find.FocusLost:Connect(function(enter) if enter then findNext() end end)
     ctx.newDocument=function()
         if not commit() then return end;remember();local d,err=Modules.Documents.open(docs,{},'Untitled.luau','');if not d then ctx.status(err);return end;d.mode='Edit';redrawTabs();refresh(true);ctx.focus='Editor';Modules.Layout.arrange(ctx)
+    end
+    ctx.jumpDiagnostic=function(record)
+        if not record.line or not record.source then return false end
+        for _,d in ipairs(docs.items) do
+            if typeof(d.key)=='Instance' and d.key:GetFullName()==record.source then
+                select(d.id);if docs.active~=d then return false end;d.mode='Source';refresh(true);ctx.go('Editor');local line=surface.jump(record.line);footer.Text='  Ln '..line..' | Output';return true
+            end
+        end
+        return false
     end
     resize();refresh(true)
     return {open=function(r)
@@ -2371,7 +3680,7 @@ function E.create(ctx,panel)
             if not commit() then return end
             local d,err=Modules.Documents.open(docs,r.object,r.name,ok and text or '')
             if not d then ctx.status(err);return end;d.class=r.class
-            d.report=ok and tostring(why) or tostring(text);d.failed=not ok or not text;if d.failed then d.mode='Info' end
+            d.report=ok and tostring(why) or tostring(text);d.failed=not ok or not text;d.studioSource=ctx.studio and not d.failed and d.report:sub(1,20)=='Studio editor source';if d.failed then d.original='-- Source unavailable: '..d.report:gsub('[\r\n]',' ');d.mode='Source' end
             ctx.status(d.report);redrawTabs();refresh(true)
         end)
     end}
@@ -2407,9 +3716,23 @@ end)()
 Modules.CommandPalette = (function()
 local P={}
 function P.search(commands,query)
-    local out={};query=query:lower()
-    for _,c in ipairs(commands) do if c.name:lower():find(query,1,true) then out[#out+1]=c end end
+    local ranked,out={},{};query=query:lower():match('^%s*(.-)%s*$')
+    local terms={};for word in query:gmatch('%S+') do terms[#terms+1]=word end
+    for i,c in ipairs(commands) do
+        local name=c.name:lower();local all=true;local score=0
+        for _,word in ipairs(terms) do local at=name:find(word,1,true);if not at then all=false;break end;score+=at end
+        if all then
+            if name==query then score=-2000 elseif name:sub(1,#query)==query then score-=1000 end
+            ranked[#ranked+1]={command=c,score=score,index=i}
+        end
+    end
+    table.sort(ranked,function(a,b) if a.score==b.score then return a.index<b.index end;return a.score<b.score end)
+    for _,r in ipairs(ranked) do out[#out+1]=r.command end
     return out
+end
+function P.invoke(command)
+    if type(command.run)~='function' then return false,'Command unavailable' end
+    return pcall(command.run)
 end
 function P.open(ctx,commands)
     local W,C=Modules.Widgets,ctx.C
@@ -2421,8 +3744,9 @@ function P.open(ctx,commands)
     local list=W.scroll(frame,UDim2.new(1,-8,1,-68),UDim2.fromOffset(4,65),C);list.ZIndex=26;list.ScrollingDirection=Enum.ScrollingDirection.Y
     local function render()
         W.clear(list);local items=P.search(commands,input.Text)
-        for i,c in ipairs(items) do local b=W.button(list,c.name,UDim2.new(1,-5,0,33),UDim2.fromOffset(0,(i-1)*35),C,function() frame:Destroy();c.run() end);b.TextXAlignment=Enum.TextXAlignment.Left;b.ZIndex=27 end
-        list.CanvasSize=UDim2.fromOffset(0,#items*35)
+        for i,c in ipairs(items) do local b=W.button(list,c.name,UDim2.new(1,-5,0,33),UDim2.fromOffset(0,(i-1)*35),C,function() frame:Destroy();task.defer(function() local ok,err=P.invoke(c);if not ok then ctx.status('Command failed: '..tostring(err)) end end) end);b.TextXAlignment=Enum.TextXAlignment.Left;b.ZIndex=27 end
+        if #items==0 then local empty=W.label(list,'No matching commands',UDim2.new(1,-8,0,35),UDim2.fromOffset(4,0),C);empty.TextColor3=C.muted;empty.ZIndex=27 end
+        list.CanvasSize=UDim2.fromOffset(0,math.max(1,#items)*35);list.CanvasPosition=Vector2.zero
     end
     input:GetPropertyChangedSignal('Text'):Connect(render);render()
 end
@@ -2442,9 +3766,10 @@ function UI.start()
     if not studio then
         restore=W.button(gui,'Exp++',UDim2.fromOffset(64,28),UDim2.new(1,-70,0,6),C,function() main.Visible=true;restore.Visible=false end);restore.Visible=false
     end
-    ctx.hide=function() if studio then gui.Enabled=false else main.Visible=false;restore.Visible=true end end
+    ctx.hide=function() if ctx.commitEditor and not ctx.commitEditor() then return end;if studio then gui.Enabled=false else main.Visible=false;restore.Visible=true end end
     ctx.toggleFocus=function(name) ctx.focus=name;ctx.solo=not ctx.solo;if name=='Editor' then ctx.editorOpen=true end;Modules.Layout.arrange(ctx) end
     ctx.go=function(name)
+        if name~='Editor' and ctx.commitEditor and not ctx.commitEditor() then return end
         ctx.focus=name;ctx.solo=false
         if name=='Editor' then ctx.editorOpen=true else ctx.sideFocus=name;if name=='Properties' then ctx.propsOpen=true end end
         Modules.Layout.arrange(ctx)
@@ -2462,17 +3787,23 @@ function UI.start()
         {name='Properties',run=function() ctx.go('Properties') end},
         {name='Script Editor',run=function() ctx.go('Editor') end},
         {name='Show / hide Properties split',run=function() ctx.propsOpen=not ctx.propsOpen;ctx.sideFocus='Explorer';Modules.Layout.arrange(ctx) end},
-        {name='Close editor / return to game',run=function() ctx.editorOpen=false;ctx.focus='Explorer';ctx.sideFocus='Explorer';ctx.solo=false;Modules.Layout.arrange(ctx) end},
+        {name='Close editor / return to game',run=function() if ctx.commitEditor and not ctx.commitEditor() then return end;ctx.editorOpen=false;ctx.focus='Explorer';ctx.sideFocus='Explorer';ctx.solo=false;Modules.Layout.arrange(ctx) end},
         {name='Open selected script',run=explorer.open},
         {name='Refresh Explorer',run=explorer.scan},
+        {name='Toggle live Explorer refresh (optional)',run=explorer.toggleLive},
         {name='Switch Project / Runtime',run=explorer.switchMode},
         {name='Cycle class filter',run=explorer.cycleFilter},
+        {name='Toggle hierarchy / flat search results',run=explorer.toggleHierarchy},
         {name='Show / hide default scripts',run=explorer.toggleSystem},
         {name='Star selected object',run=explorer.star},
         {name='New source document',run=function() ctx.go('Editor');ctx.newDocument() end},
         {name='Preview selected model',run=function() Modules.ModelPreview.show(ctx,ctx.selected) end},
         {name='Restore workspace layout',run=function() ctx.solo=false;Modules.Layout.arrange(ctx) end},
     }
+    if ctx.studio then commands[#commands+1]={name='Trace Lab (Studio test models)',run=function() Modules.TracePanel.open(ctx) end} end
+    for _,c in ipairs(ctx.editorCommands or {}) do commands[#commands+1]=c end
+    if Modules.LocalScene.allowed(game:GetService('RunService')) then commands[#commands+1]={name='Local Scene / Output (Studio client)',run=function() Modules.ScenePanel.open(ctx) end} end
+    if game:GetService('RunService'):IsStudio() then commands[#commands+1]={name='Output (Studio logs)',run=function() Modules.OutputPanel.open(ctx) end} end
     ctx.menu=function() Modules.CommandPalette.open(ctx,commands) end
     Modules.Splitters.attach(ctx);main:GetPropertyChangedSignal('AbsoluteSize'):Connect(function() Modules.Layout.arrange(ctx) end)
     Modules.Layout.arrange(ctx);explorer.scan();return gui

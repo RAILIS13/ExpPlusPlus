@@ -1,0 +1,13 @@
+PASS 12 checks
+PASS 6 V3 checks
+PASS 13 V4 checks
+PASS 18 V5 checks
+PASS 13 V6 checks
+PASS 21 V7 checks
+PASS 24 V8 checks
+PASS 13 V9 checks
+PASS 23 V10 checks
+PASS 41 V11 checks
+PASS 3 bytecode fixture checks
+
+Compiler: build successful. Seven rename fixtures: identical stripped bytecode at O0/O1/O2 (21 comparisons).

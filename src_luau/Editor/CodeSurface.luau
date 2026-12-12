@@ -18,14 +18,14 @@ function S.create(ctx,parent)
     local api={scroll=scroll}
     function api.set(source,reset)
         raw=source;highlighted,widths=Modules.Highlighter.lines(source);rows=highlighted;selected=nil;baseWidth=0
-        for _,w in ipairs(widths) do baseWidth=math.max(baseWidth,math.min(1002,w)*9+80) end
+        for _,w in ipairs(widths) do baseWidth=math.max(baseWidth,math.min(1002,w)*math.ceil(fontSize*.67)+80) end
         dimensions(reset)
     end
     function api.jump(line)
         line=math.clamp(math.floor(tonumber(line) or 1),1,math.max(1,#rows));selected=line;virtual.jump(line);return line
     end
     function api.zoom(delta)
-        fontSize=math.clamp(fontSize+delta,11,18);baseWidth=0
+        fontSize=math.clamp(fontSize+delta,11,24);lineHeight=fontSize+5;virtual.setRowHeight(lineHeight);baseWidth=0
         for _,w in ipairs(widths) do baseWidth=math.max(baseWidth,math.min(1002,w)*math.ceil(fontSize*.67)+80) end
         dimensions(false)
     end

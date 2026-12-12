@@ -1,0 +1,1 @@
+{"minSupport":2,"sessions":[{"id":"training-01","partition":"training","rows":[{"before":"Closed","event":"Open","after":"Open"},{"before":"Closed","event":"Open","after":"Open"}]},{"id":"validation-01","partition":"validation","rows":[{"before":"Closed","event":"Open","after":"Open"},{"before":"Open","event":"Close","after":"Closed"}]}]}

@@ -1,0 +1,7 @@
+-- Local Scene: commands, not executable Luau
+part Floor 0 3 0 32 1 32 105 115 135
+part Wall 0 8 15 32 10 1 180 190 205
+sphere Orb 0 8 0 4 4 4 65 170 255
+wedge Ramp 8 5 0 8 4 8 255 165 60
+move Orb 0 10 0
+print Scene ready

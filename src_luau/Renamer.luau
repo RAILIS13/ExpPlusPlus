@@ -9,7 +9,7 @@ local function inferred(rhs)
     if rhs:match('^string%.split%s*%(') then return 'lines' end
     if rhs:match('^#%s*[%a_][%w_]*$') then return 'count' end
     if rhs:match('^%{%s*%}$') then return 'items' end
-    n=Modules.ContextHints.infer(rhs) or Modules.FlowHints.infer(rhs); if n then return n end
+    n=Modules.ContextHints.infer(rhs) or Modules.AdvancedHints.infer(rhs) or Modules.ExpressionHints.infer(rhs) or Modules.FlowHints.infer(rhs) or Modules.AdvancedHints.more(rhs); if n then return n end
     n=rhs:match('%.([%a_][%w_]*)$'); if n then return n end
 end
 local reserved={['and']=true,['break']=true,['do']=true,['else']=true,['elseif']=true,['end']=true,['false']=true,['for']=true,['function']=true,['if']=true,['in']=true,['local']=true,['nil']=true,['not']=true,['or']=true,['repeat']=true,['return']=true,['then']=true,['true']=true,['until']=true,['while']=true,['continue']=true,['type']=true,['export']=true}
@@ -102,7 +102,7 @@ function Renamer.run(source)
             end
         end
     end
-    local replacements,report={},{}
+    local replacements,report,evidence={},{},{}
     -- Build an identifier index once instead of rescanning all tokens for every candidate.
     local occurrences={};local curly=0
     for i,x in ipairs(sig) do
@@ -128,9 +128,10 @@ function Renamer.run(source)
             used[n]=true
             for _,x in ipairs(refs) do replacements[x.a]=n end
             report[#report+1]=old..' -> '..n
+            evidence[#evidence+1]={original=old,suggested=n,line=c.token.line,references=#refs-1,confidence='heuristic'}
         end
     end
     local out={}; for _,x in ipairs(t) do out[#out+1]=replacements[x.a] or x.text end
-    return table.concat(out),{changed=#report,renames=report,reason='Scope-aware conservative pass; names are inferred'}
+    return table.concat(out),{changed=#report,renames=report,evidence=evidence,reason='Scope-aware conservative pass; names are inferred'}
 end
 return Renamer

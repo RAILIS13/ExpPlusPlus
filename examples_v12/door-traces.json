@@ -1,0 +1,19 @@
+{
+  "minSupport": 2,
+  "training": [
+    {"before":"Closed","event":"Open","after":"Open","seconds":0.2},
+    {"before":"Closed","event":"Open","after":"Open","seconds":0.3},
+    {"before":"Open","event":"Close","after":"Closed","seconds":0.4},
+    {"before":"Open","event":"Close","after":"Closed","seconds":0.5},
+    {"before":"Open","event":"Toggle","after":"Closed"},
+    {"before":"Open","event":"Toggle","after":"Open"},
+    {"before":"Closed","event":"Reset","after":"Closed"}
+  ],
+  "validation": [
+    {"before":"Closed","event":"Open","after":"Open"},
+    {"before":"Open","event":"Close","after":"Closed"},
+    {"before":"Open","event":"Toggle","after":"Open"},
+    {"before":"Closed","event":"Reset","after":"Closed"},
+    {"before":"Closed","event":"Other","after":"Closed"}
+  ]
+}

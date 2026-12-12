@@ -1,0 +1,1 @@
+{"initial":"Closed","states":["Closed","Open"],"transitions":[{"from":"Closed","event":"Open","to":"Open"},{"from":"Open","event":"Close","to":"Closed"}]}

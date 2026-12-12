@@ -1,0 +1,7 @@
+part Floor 0 3 0 32 1 32 105 115 135
+cylinder Pillar 0 8 0 10 2 2 65 170 255
+rotate Pillar 0 0 90
+clone Pillar Pillar2
+move Pillar2 8 8 0
+material Pillar2 Metal
+print Local scene ready

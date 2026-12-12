@@ -1,0 +1,35 @@
+Built /tmp/exp15/ExpPlusPlus/dist/MiniDex.lua | 69 modules
+PASS 12 checks
+PASS 6 V3 checks
+PASS 13 V4 checks
+PASS 18 V5 checks
+PASS 13 V6 checks
+PASS 21 V7 checks
+PASS 3 bytecode fixture checks
+PASS 24 V8 checks
+PASS 13 V9 checks
+PASS 23 V10 checks
+PASS 41 V11 checks
+PASS 49 V12 checks
+PASS 48 V13 checks
+PASS 55 V14 checks
+PASS 51 V15 checks
+PASS O0: identical stripped bytecode
+PASS O1: identical stripped bytecode
+PASS O2: identical stripped bytecode
+Verified on this compiler and these options only.
+PASS O0: identical stripped bytecode
+PASS O1: identical stripped bytecode
+PASS O2: identical stripped bytecode
+Verified on this compiler and these options only.
+PASS O0: identical stripped bytecode
+PASS O1: identical stripped bytecode
+PASS O2: identical stripped bytecode
+Verified on this compiler and these options only.
+PASS O0: identical stripped bytecode
+PASS O1: identical stripped bytecode
+PASS O2: identical stripped bytecode
+Verified on this compiler and these options only.
+PASS: syntax compiled (source not executed)
+Synthetic 20000 rows, 10 repetitions, mean ms: per-row compile 109.716; precompiled 6.915; matches 1902/1902; ratio 15.87x
+Synthetic 160000-byte document: indexed 5000 matches (capped), 1.337 ms

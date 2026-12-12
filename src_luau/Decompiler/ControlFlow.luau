@@ -27,6 +27,7 @@ function F.analyze(words)
     local visited,stack={},{};if byPc[1] then stack[1]=1 end
     while #stack>0 do local pc0=table.remove(stack);if not visited[pc0] then visited[pc0]=true;local r=byPc[pc0];if r.target and not visited[r.target] then stack[#stack+1]=r.target end;if r.fall and byPc[r.nextPc] and not visited[r.nextPc] then stack[#stack+1]=r.nextPc end end end
     local reachable,unreachable=0,0;for _,r in ipairs(rows) do if visited[r.pc] then reachable+=1 else unreachable+=1 end end
-    return table.concat(lines,'\n'),{blocks=blocks,branches=branches,operations=#rows,backwardEdges=backwardEdges,conditionalEdges=conditionalEdges,returns=returns,reachable=reachable,unreachable=unreachable}
+    local graph=Modules.Graph.build(rows)
+    return table.concat(lines,'\n'),{edges=graph.edges,joins=graph.joins,reachableBlocks=graph.reachable,unreachableBlocks=graph.unreachable,blocks=blocks,branches=branches,operations=#rows,backwardEdges=backwardEdges,conditionalEdges=conditionalEdges,returns=returns,reachable=reachable,unreachable=unreachable},graph
 end
 return F

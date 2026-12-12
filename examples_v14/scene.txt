@@ -1,0 +1,10 @@
+part Floor 0 3 0 32 1 32 105 115 135
+material Floor Concrete
+part Sign 0 8 12 8 5 1 85 190 255
+material Sign Neon
+rotate Sign 0 30 0
+sphere Orb 0 8 0 4 4 4 65 170 255
+material Orb Glass
+transparency Orb 0.25
+reflectance Orb 0.1
+print Scene ready

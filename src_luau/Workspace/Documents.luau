@@ -22,6 +22,15 @@ function D.close(state,id)
 end
 function D.update(doc,source,limit)
     if #source>limit then return false,'Source exceeds limit' end
-    doc.original=source;doc.result='';doc.report='';doc.page=1;return true
+    doc.history=doc.history or Modules.EditHistory.new(doc.original)
+    Modules.EditHistory.commit(doc.history,source)
+    doc.original=source;doc.result='';doc.report='';doc.page=1;doc.renamedFor=nil;return true
+end
+function D.travel(doc,direction)
+    if not doc.history then return nil end
+    local source=direction=='undo' and Modules.EditHistory.undo(doc.history) or nil
+    if direction=='redo' then source=Modules.EditHistory.redo(doc.history) end
+    if source==nil then return nil end
+    doc.original=source;doc.result='';doc.report='';doc.page=1;doc.renamedFor=nil;return source
 end
 return D

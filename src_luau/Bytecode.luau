@@ -1,43 +1,33 @@
 -- Standalone reader for explicitly provided, unencrypted official Luau bytecode.
--- Supported subset: one prototype, straight-line register operations, primitive constants.
+-- Supported source subset: straight-line prototypes without captured upvalues.
 local Bytecode={}
 function Bytecode.decode(data,mode)
-    assert(type(data)=='string' and #data<=262144,'Bytecode size limit')
-    local p=1
-    local function take(n) assert(n>=0 and p+n-1<=#data,'Truncated bytecode'); local x=data:sub(p,p+n-1);p+=n;return x end
-    local function u8() return string.byte(take(1)) end
-    local function var()
-        local n=0; for k=0,4 do local b=u8(); n+=(b%128)*2^(k*7); if b<128 then assert(n<=4294967295,'Varint overflow'); return n end end; error('Bad varint')
-    end
-    local function u32() return (string.unpack('<I4',take(4))) end
-    local version=u8(); assert(version==6 or version==14,'Unsupported version '..version)
-    local tv=u8(); assert(tv>=1 and tv<=3,'Unsupported type version')
-    local strings={}; local ns=var(); assert(ns<=10000,'String limit'); for i=1,ns do strings[i]=take(var()) end
-    if tv==3 then for i=1,256 do local tag=u8(); if tag==0 then break end; var(); assert(i<256,'Remapping limit') end end
-    assert(var()==1,'Only single-prototype chunks supported')
-    local protoEnd=nil; if version>=12 then local size=var(); protoEnd=p+size; assert(protoEnd<=#data,'Bad prototype size') end
-    local stack,params,ups,va=u8(),u8(),u8(),u8(); assert(params==0 and ups==0,'Parameters/upvalues unsupported'); u8(); take(var())
-    local count=var(); assert(count>0 and count<=20000,'Instruction limit')
-    local ins={}; for i=1,count do ins[i]=u32() end
-    local constants={}; local nk=var(); assert(nk<=10000,'Constant limit')
-    for i=1,nk do
-        local tag=u8()
-        if tag==0 then constants[i]='nil'
-        elseif tag==1 then local b=u8(); assert(b<=1,'Bad boolean'); constants[i]=b==1 and 'true' or 'false'
-        elseif tag==2 then local n=string.unpack('<d',take(8)); assert(n==n and math.abs(n)<math.huge,'Nonfinite constant'); constants[i]=string.format('%.17g',n); if n==0 and 1/n<0 then constants[i]='-0.0' end
-        elseif tag==3 then constants[i]=string.format('%q',assert(strings[var()],'Bad string index'))
-        else error('Unsupported constant tag '..tag) end
-    end
-    assert(var()==0,'Nested prototypes unsupported'); var(); var()
-    if u8()~=0 then local gap=u8(); assert(gap<=31,'Bad line gap'); take(count+4*(math.floor((count-1)/2^gap)+1)) end
-    if u8()~=0 then local n=var(); assert(n<=10000,'Debug limit'); for _=1,n do var();var();var();u8() end; n=var();assert(n<=10000,'Debug limit');for _=1,n do var() end end
-    if protoEnd then assert(p<=protoEnd,'Prototype overflow');take(protoEnd-p) end
-    assert(var()==0 and p==#data+1,'Invalid main/trailing bytes')
-    if mode=='inspect' then return Modules.ControlFlow.analyze(ins) end
-    local out,regs={},{}
+    local chunk=Modules.ChunkReader.read(data)
+    if mode=='inspect' or mode=='graph' then return Modules.ChunkReader.inspect(chunk,mode) end
+    local active,expanded={},0
+    local reserved={};for name in ('and break do else elseif end false for function if in local nil not or repeat return then true until while continue type export'):gmatch('%S+') do reserved[name]=true end
+    local function emit(q,depth)
+    assert(q and depth<=12 and not active[q.id],'Recursive or deeply nested prototype')
+    assert(q.upvalues==0,'Captured upvalues: use Opcodes or CFG')
+    active[q.id]=true;expanded+=#q.words;assert(expanded<=30000,'Expanded instruction limit')
+    local stack,ins,constants=q.stack,q.words,q.constants
+    local out,regs,parameters={},{},{}
+    for r=0,q.params-1 do regs[r]=true;parameters[#parameters+1]='r'..r end
+    if q.vararg==1 then parameters[#parameters+1]='...' end
     local function read(r) assert(r<stack and regs[r],'Unknown register '..r); return 'r'..r end
     local function write(r,v) assert(r<stack,'Register outside stack'); out[#out+1]=(regs[r] and '' or 'local ')..'r'..r..' = '..v; regs[r]=true end
-    local function k(i) return assert(constants[i+1],'Bad constant index') end
+    local function k(i) return assert(assert(constants[i+1],'Bad constant index').literal,'Unsupported source constant') end
+    local function global(i)
+        local item=assert(constants[i+1],'Bad global constant');local name=item.value
+        assert(name and name:match('^[%a_][%w_]*$') and not reserved[name] and not name:match('^r%d+$') and not name:match('^callResult_%d+_%d+$'),'Unsupported global identifier')
+        return name
+    end
+    local function import(word)
+        local n=bit32.extract(word,30,2);assert(n>=1 and n<=3,'Bad import size')
+        local expr=global(bit32.extract(word,20,10))
+        for j=2,n do local item=assert(constants[bit32.extract(word,(3-j)*10,10)+1],'Bad import key');assert(item.tag==3,'Invalid import key');expr..='['..k(bit32.extract(word,(3-j)*10,10))..']' end
+        return expr
+    end
     local ops={[33]='+',[34]='-',[35]='*',[36]='/',[37]='%',[38]='^',[81]='//'}
     local kop={[39]='+',[40]='-',[41]='*',[42]='/',[43]='%',[44]='^',[82]='//'}
     local pc=1; local ended=false
@@ -49,8 +39,34 @@ function Bytecode.decode(data,mode)
         elseif op==4 then write(a,tostring(d>=32768 and d-65536 or d))
         elseif op==5 then write(a,k(d))
         elseif op==6 then write(a,read(b))
+        elseif op==7 then pc+=1;write(a,global(assert(ins[pc],'Missing AUX')))
+        elseif op==12 then pc+=1;write(a,import(assert(ins[pc],'Missing AUX')))
+        elseif op==19 or op==64 then
+            local id
+            if op==19 then id=q.children[d+1] else local cst=assert(constants[d+1],'Invalid closure');assert(cst.tag==6,'Invalid closure constant');id=cst.proto end
+            assert(id~=nil,'Invalid child prototype')
+            local body,args=emit(chunk.prototypes[id+1],depth+1)
+            write(a,'function('..args..')\n    '..body:gsub('\n','\n    ')..'\nend')
+        elseif op==21 then
+            assert(b>=1,'Variable call arguments unsupported')
+            local args={};for j=1,b-1 do args[#args+1]=read(a+j) end
+            local expression=read(a)..'('..table.concat(args,', ')..')'
+            if c==0 then
+                local nextWord=ins[pc+1];assert(nextWord and pc+1==#ins and bit32.band(nextWord,255)==22 and bit32.extract(nextWord,8,8)==a and bit32.extract(nextWord,16,8)==0,'Open call only supported for immediate tail return')
+                out[#out+1]='return '..expression;pc+=1;ended=true
+            elseif c==1 then out[#out+1]=expression
+            elseif c==2 then write(a,expression)
+            else
+                local temps={};assert(a+c-2<stack,'Call results outside stack')
+                for j=1,c-1 do temps[j]='callResult_'..pc..'_'..j end
+                out[#out+1]='local '..table.concat(temps,', ')..' = '..expression
+                for j=1,c-1 do write(a+j-1,temps[j]) end
+            end
+            -- CALL can invalidate registers above its result window. Never read stale values.
+            if c>0 then for j=a+c-1,stack-1 do regs[j]=nil end end
         elseif ops[op] then write(a,read(b)..' '..ops[op]..' '..read(c))
         elseif kop[op] then write(a,read(b)..' '..kop[op]..' ('..k(c)..')')
+        elseif op==71 or op==72 then local literal=k(b);assert(tonumber(literal),'Expected numeric constant');write(a,'('..literal..') '..(op==71 and '-' or '/')..' '..read(c))
         elseif op==13 then write(a,read(b)..'['..read(c)..']')
         elseif op==14 then out[#out+1]=read(b)..'['..read(c)..'] = '..read(a)
         elseif op==15 or op==16 then
@@ -73,7 +89,11 @@ function Bytecode.decode(data,mode)
         else error('Unsupported opcode '..op..' at word '..pc) end
         pc+=1
     end
-    assert(ended,'Missing return');return table.concat(out,'\n'),{version=version,instructions=count,constants=nk}
+    assert(ended,'Missing return');active[q.id]=nil;return table.concat(out,'\n'),table.concat(parameters,', ')
+    end
+    local main=chunk.prototypes[chunk.main+1];assert(main.params==0,'Invalid main parameters')
+    local source=emit(main,0);assert(#source<=180000,'Reconstructed source limit')
+    return source,{version=chunk.version,instructions=chunk.instructions,constants=#main.constants,prototypes=#chunk.prototypes,verified=false}
 end
 function Bytecode.hex(text,mode)
     local h=text:gsub('%s','');assert(#h<=524288 and #h%2==0 and not h:find('[^%da-fA-F]'),'Invalid hex')
