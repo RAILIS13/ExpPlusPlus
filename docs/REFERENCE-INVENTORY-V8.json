@@ -1,0 +1,137 @@
+[
+  {
+    "archive": "Atlas-Explorer-main.zip",
+    "sha256": "144ff9a8a97724fd127e6ad347a0bff6ab389227933f36136336327527f18e20",
+    "files": 15,
+    "lua_files": 13,
+    "code_paths": [
+      "Atlas-Explorer-main/API/APIReferences.lua",
+      "Atlas-Explorer-main/API/APIService.lua",
+      "Atlas-Explorer-main/API/RobloxAPI.lua",
+      "Atlas-Explorer-main/MainHandler.lua",
+      "Atlas-Explorer-main/Modules/AtlasClipboard.lua",
+      "Atlas-Explorer-main/Modules/AtlasContextMenu.lua",
+      "Atlas-Explorer-main/Modules/AtlasCore.lua",
+      "Atlas-Explorer-main/Modules/AtlasDrag.lua",
+      "Atlas-Explorer-main/Modules/AtlasIcons.lua",
+      "Atlas-Explorer-main/Modules/AtlasId.lua",
+      "Atlas-Explorer-main/Modules/AtlasObjectBrowser.lua",
+      "Atlas-Explorer-main/Modules/AtlasProperties.lua",
+      "Atlas-Explorer-main/Modules/AtlasTree.lua"
+    ]
+  },
+  {
+    "archive": "DeX-Explorer-main.zip",
+    "sha256": "5fa0ebfe82a9899bb790a5fc1cc3e9195843f9936241477427dd1c7e1d9512eb",
+    "files": 14,
+    "lua_files": 9,
+    "code_paths": [
+      "DeX-Explorer-main/header.lua",
+      "DeX-Explorer-main/main.lua",
+      "DeX-Explorer-main/modules/Console.lua",
+      "DeX-Explorer-main/modules/Explorer.lua",
+      "DeX-Explorer-main/modules/Lib.lua",
+      "DeX-Explorer-main/modules/ModelViewer.lua",
+      "DeX-Explorer-main/modules/Properties.lua",
+      "DeX-Explorer-main/modules/SaveInstance.lua",
+      "DeX-Explorer-main/modules/ScriptViewer.lua"
+    ]
+  },
+  {
+    "archive": "DeaDEX-main.zip",
+    "sha256": "31c9f2e49a1c8f562218052b18a19cabd03f5ebc5ae1fdc0f9fb7c92a38bbb10",
+    "files": 4,
+    "lua_files": 1,
+    "code_paths": [
+      "DeaDEX-main/DeaDEX.lua"
+    ]
+  },
+  {
+    "archive": "Dex-master.zip",
+    "sha256": "f9098c99dfc172b70a27cd2c1b9a089b008660db883a2110a2883eb8f5d1d118",
+    "files": 10,
+    "lua_files": 5,
+    "code_paths": [
+      "Dex-master/main.lua",
+      "Dex-master/modules/Explorer.lua",
+      "Dex-master/modules/Lib.lua",
+      "Dex-master/modules/Properties.lua",
+      "Dex-master/modules/ScriptViewer.lua"
+    ]
+  },
+  {
+    "archive": "DexPlusPlus-main.zip",
+    "sha256": "64e3332ef9ee5258533197643bfa64be3729e023d2694f81970e1ed3397c1a3b",
+    "files": 15,
+    "lua_files": 10,
+    "code_paths": [
+      "DexPlusPlus-main/header.lua",
+      "DexPlusPlus-main/main.lua",
+      "DexPlusPlus-main/modules/Console.lua",
+      "DexPlusPlus-main/modules/Explorer.lua",
+      "DexPlusPlus-main/modules/Lib.lua",
+      "DexPlusPlus-main/modules/ModelViewer.lua",
+      "DexPlusPlus-main/modules/Properties.lua",
+      "DexPlusPlus-main/modules/SaveInstance.lua",
+      "DexPlusPlus-main/modules/ScriptViewer.lua",
+      "DexPlusPlus-main/modules/SettingsWindow.lua"
+    ]
+  },
+  {
+    "archive": "DexPlusPlus-stable-3.0.zip",
+    "sha256": "edd704afeda6374b4c5493e832e0c09b3658efd973b5e0156ac0ec644226dfa9",
+    "files": 15,
+    "lua_files": 10,
+    "code_paths": [
+      "DexPlusPlus-stable-3.0/header.lua",
+      "DexPlusPlus-stable-3.0/main.lua",
+      "DexPlusPlus-stable-3.0/modules/Console.lua",
+      "DexPlusPlus-stable-3.0/modules/Explorer.lua",
+      "DexPlusPlus-stable-3.0/modules/Lib.lua",
+      "DexPlusPlus-stable-3.0/modules/ModelViewer.lua",
+      "DexPlusPlus-stable-3.0/modules/Properties.lua",
+      "DexPlusPlus-stable-3.0/modules/SaveInstance.lua",
+      "DexPlusPlus-stable-3.0/modules/ScriptViewer.lua",
+      "DexPlusPlus-stable-3.0/modules/SettingsWindow.lua"
+    ]
+  },
+  {
+    "archive": "FxkeDex-main (1).zip",
+    "sha256": "ce9e96d9645ce7735435a77b77b5644d687beef8ccc39bbc9db2897e09ea3c5e",
+    "files": 8,
+    "lua_files": 1,
+    "code_paths": [
+      "FxkeDex-main/fxkedex.lua"
+    ]
+  },
+  {
+    "archive": "OpenDex-main.zip",
+    "sha256": "390d859b3b86af0191a1eeb0daa9ba289751755f1472a7434ab9b695abded542",
+    "files": 24,
+    "lua_files": 15,
+    "code_paths": [
+      "OpenDex-main/header.lua",
+      "OpenDex-main/main.lua",
+      "OpenDex-main/modules/Agent.lua",
+      "OpenDex-main/modules/CommandPalette.lua",
+      "OpenDex-main/modules/Console.lua",
+      "OpenDex-main/modules/Explorer.lua",
+      "OpenDex-main/modules/Flowchart.lua",
+      "OpenDex-main/modules/Lib.lua",
+      "OpenDex-main/modules/ModelViewer.lua",
+      "OpenDex-main/modules/Properties.lua",
+      "OpenDex-main/modules/RemoteSpy.lua",
+      "OpenDex-main/modules/SaveInstance.lua",
+      "OpenDex-main/modules/ScriptAnalysis.lua",
+      "OpenDex-main/modules/ScriptViewer.lua",
+      "OpenDex-main/modules/SettingsWindow.lua"
+    ]
+  },
+  {
+    "archive": "RuntimeGameExplorer-main.zip",
+    "sha256": "ddb07279114b2969e925463684ae4f4c168f5f45f3ee7d248b826ea0d00d8ca7",
+    "files": 1,
+    "lua_files": 0,
+    "code_paths": []
+  }
+]

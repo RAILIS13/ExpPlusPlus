@@ -1,0 +1,33 @@
+local M=require('../dist/MiniDex')
+local n=0
+local function check(v,msg) assert(v,msg);n+=1 end
+local function has(s,t) return s:find(t,1,true)~=nil end
+local out,report=M.Pipeline.rename('local v1 = math.sin(0)\nreturn v1')
+check(report.changed==1 and has(out,'local sine'),'extra math rule')
+out,report=M.Pipeline.rename('local v1 = workspace:GetExtentsSize()\nreturn v1')
+check(report.changed==1 and has(out,'extentsSize'),'extra Roblox method')
+out,report=M.Pipeline.rename('local v1 = acquire()\nreturn v1:GetChildren()')
+check(report.changed==1 and has(out,'local container'),'usage inference')
+out,report=M.Pipeline.rename('local v1 = game:GetService(\n "TextService"\n)\nreturn v1')
+check(report.changed==1 and has(out,'local TextService'),'multiline initializer')
+out,report=M.Pipeline.rename('local v1 = game:GetService("TextService")\nlocal function f()\n return v1\nend\nreturn f')
+check(report.changed==1 and has(out,'return TextService'),'closure')
+check(M.Diff.summary('a','a')=='No changes','diff same')
+check(has(M.Diff.summary('a','b'),'+ b'),'diff changed')
+local words={4+bit32.lshift(1,16),26+bit32.lshift(1,16),4+bit32.lshift(2,16),22+bit32.lshift(2,16)}
+local asm,stats=M.ControlFlow.analyze(words)
+check(stats.blocks==3 and stats.branches==1 and has(asm,'JUMPIFNOT'),'conditional flow')
+check(not pcall(M.ControlFlow.analyze,{23+bit32.lshift(100,16)}),'invalid target')
+check(not pcall(M.ControlFlow.analyze,{15}),'missing aux')
+local tree={{object='a',depth=0,hasChildren=true,path='Root',class='Folder'},{object='b',depth=1,path='Root.Module',class='ModuleScript'},{object='c',depth=0,path='Other',class='LocalScript'}}
+check(#M.Tree.visible(tree,{},'','All',{})==2,'collapsed')
+check(#M.Tree.visible(tree,{a=true},'','All',{})==3,'expanded')
+check(#M.Tree.visible(tree,{},'module','All',{})==1,'search hidden child')
+check(#M.Tree.visible(tree,{},'','Stars',{c=true})==1,'favorites')
+check(#M.Tree.visible(tree,{},'','ModuleScript',{})==1,'class filter')
+local raw,why=M.Pipeline.open({source='return 1'},nil)
+check(raw=='return 1',why)
+check(M.Pipeline.open({source=string.rep('x',180001)},nil)==nil,'source limit')
+local asm2,meta=M.Bytecode.hex('0e0300000135030000010a00054100000005000000050101002102000116020200020200000000000010400200000000000014400001000000000000','inspect')
+check(meta.operations>0 and has(asm2,'RETURN'),'inspect real bytecode')
+print('PASS '..n..' V5 checks')

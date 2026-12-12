@@ -1,0 +1,11 @@
+local M=require('../dist/MiniDex')
+local s='local v1 = workspace:GetChildren()\nreturn v1'
+local out,report=M.Pipeline.rename(s)
+assert(report.changed==1 and out:find('local children',1,true))
+assert(M.SyntaxGuard.check(out)==true)
+assert(M.SyntaxGuard.check('local =')==false)
+local raw,reason=M.Pipeline.open({source='return 1'},nil)
+assert(raw=='return 1',reason)
+assert(M.Pipeline.open({source=string.rep('x',180001)},nil)==nil)
+assert(M.SourceProvider.open({},false)==nil)
+print('PASS 6 V3 checks')
